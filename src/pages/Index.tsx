@@ -1,60 +1,131 @@
-import { useRef, useEffect } from "react";
-import { Header } from "@/components/layout/Header";
+import { useCallback, useEffect, useMemo, useRef } from "react";
+import { useNavigate, useParams } from "react-router-dom";
+import { SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
+import { AppSidebar } from "@/components/layout/AppSidebar";
 import { WelcomeHero } from "@/components/chat/WelcomeHero";
 import { ChatMessage } from "@/components/chat/ChatMessage";
 import { ChatInput } from "@/components/chat/ChatInput";
-import { TypingIndicator } from "@/components/chat/TypingIndicator";
-import { SuggestionChips } from "@/components/chat/SuggestionChips";
+import { ThinkingIndicator } from "@/components/chat/ThinkingIndicator";
 import { useChat } from "@/hooks/useChat";
+import { useThreads } from "@/hooks/useThreads";
+import logo from "@/assets/logo.png";
 
 const Index = () => {
-  const { messages, isTyping, sendMessage, clearChat } = useChat();
+  const { threadId } = useParams();
+  const navigate = useNavigate();
+  const {
+    threads,
+    createThread,
+    deleteThread,
+    togglePin,
+    renameThread,
+    setMessages: persistMessages,
+  } = useThreads();
+
+  const activeThread = threadId ? threads.find((t) => t.id === threadId) : undefined;
+  const initialMessages = useMemo(() => activeThread?.messages ?? [], [activeThread?.id]);
+
+  const { messages, isTyping, sendMessage, stop, regenerate, editLastUser } = useChat({
+    initialMessages,
+    threadId,
+    onMessagesChange: (msgs) => {
+      if (threadId) persistMessages(threadId, msgs);
+    },
+  });
+
   const messagesEndRef = useRef<HTMLDivElement>(null);
-
-  const scrollToBottom = () => {
-    messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
-  };
-
   useEffect(() => {
-    scrollToBottom();
+    messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages, isTyping]);
+
+  const handleNewChat = useCallback(() => {
+    const t = createThread();
+    navigate(`/c/${t.id}`);
+  }, [createThread, navigate]);
+
+  const handleSend = useCallback(
+    (content: string) => {
+      if (!threadId) {
+        // create a thread and forward the first message
+        const t = createThread(content.slice(0, 60));
+        navigate(`/c/${t.id}`, { state: { firstMessage: content } });
+        // fire the message on the new thread page after nav
+        // simplest: also send now — hook uses threadId only for persistence
+        setTimeout(() => sendMessage(content), 0);
+      } else {
+        sendMessage(content);
+      }
+    },
+    [threadId, createThread, navigate, sendMessage]
+  );
 
   const hasMessages = messages.length > 0;
 
   return (
-    <div className="flex flex-col h-screen gradient-hero">
-      <Header onNewChat={clearChat} />
+    <SidebarProvider defaultOpen>
+      <div className="flex min-h-dvh w-full bg-background">
+        <AppSidebar
+          threads={threads}
+          activeThreadId={threadId}
+          onNewChat={handleNewChat}
+          onRename={renameThread}
+          onDelete={deleteThread}
+          onTogglePin={togglePin}
+        />
 
-      <main className="flex-1 overflow-hidden flex flex-col">
-        <div className="flex-1 overflow-y-auto">
-          <div className="container max-w-3xl mx-auto">
-            {!hasMessages ? (
-              <>
-                <WelcomeHero />
-                <SuggestionChips onSelect={sendMessage} />
-              </>
-            ) : (
-              <div className="flex flex-col gap-4 p-4 pb-8">
-                {messages.map((message) => (
-                  <ChatMessage
-                    key={message.id}
-                    content={message.content}
-                    isUser={message.isUser}
-                    timestamp={message.timestamp}
-                  />
-                ))}
-                {isTyping && <TypingIndicator />}
-                <div ref={messagesEndRef} />
+        <div className="relative flex min-h-dvh flex-1 flex-col">
+          <div className="pointer-events-none absolute inset-0 gradient-surface" />
+
+          <header className="relative z-10 flex h-14 items-center gap-2 border-b border-border/60 bg-background/70 px-3 backdrop-blur-md md:px-4">
+            <SidebarTrigger />
+            <div className="flex items-center gap-2">
+              <div className="flex h-7 w-7 items-center justify-center overflow-hidden rounded-lg bg-card ring-1 ring-border md:hidden">
+                <img src={logo} alt="" width={28} height={28} className="h-full w-full object-contain" />
               </div>
-            )}
-          </div>
-        </div>
+              <span className="font-serif text-base tracking-tight md:hidden">Nepali GPT</span>
+            </div>
+            <div className="ml-auto text-xs text-muted-foreground">
+              <span className="rounded-full border border-border bg-card px-2.5 py-1">
+                Llama 3.3 · 70B
+              </span>
+            </div>
+          </header>
 
-        <div className="container max-w-3xl mx-auto">
-          <ChatInput onSend={sendMessage} disabled={isTyping} />
+          <main className="relative z-10 flex flex-1 flex-col overflow-hidden">
+            <div className="flex-1 overflow-y-auto scrollbar-thin">
+              {!hasMessages ? (
+                <WelcomeHero onSelect={handleSend} />
+              ) : (
+                <div className="mx-auto flex w-full max-w-3xl flex-col gap-6 px-4 py-6 pb-10 md:px-6">
+                  {messages.map((message, i) => (
+                    <ChatMessage
+                      key={message.id}
+                      content={message.content}
+                      isUser={message.isUser}
+                      timestamp={message.timestamp}
+                      isLast={i === messages.length - 1}
+                      onRegenerate={regenerate}
+                      onEdit={editLastUser}
+                    />
+                  ))}
+                  {isTyping && <ThinkingIndicator />}
+                  <div ref={messagesEndRef} />
+                </div>
+              )}
+            </div>
+
+            <div className="border-t border-border/60 bg-background/70 backdrop-blur-md">
+              <ChatInput
+                onSend={handleSend}
+                disabled={isTyping}
+                isStreaming={isTyping}
+                onStop={stop}
+              />
+            </div>
+          </main>
         </div>
-      </main>
-    </div>
+      </div>
+    </SidebarProvider>
   );
 };
 

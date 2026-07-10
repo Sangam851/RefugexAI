@@ -1,6 +1,7 @@
-import { useState, useCallback } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
+import type { StoredMessage } from "./useThreads";
 
 export interface Message {
   id: string;
@@ -9,11 +10,29 @@ export interface Message {
   timestamp: string;
 }
 
-export const useChat = () => {
-  const [messages, setMessages] = useState<Message[]>([]);
-  const [isTyping, setIsTyping] = useState(false);
+interface UseChatArgs {
+  initialMessages?: StoredMessage[];
+  onMessagesChange?: (messages: StoredMessage[]) => void;
+  threadId?: string;
+}
 
-  const sendMessage = useCallback(async (content: string) => {
+export const useChat = ({ initialMessages = [], onMessagesChange, threadId }: UseChatArgs = {}) => {
+  const [messages, setMessages] = useState<Message[]>(initialMessages);
+  const [isTyping, setIsTyping] = useState(false);
+  const abortRef = useRef<AbortController | null>(null);
+
+  // Re-seed when thread changes
+  useEffect(() => {
+    setMessages(initialMessages);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [threadId]);
+
+  useEffect(() => {
+    onMessagesChange?.(messages);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [messages]);
+
+  const sendMessage = useCallback(async (content: string, historyOverride?: Message[]) => {
     const timestamp = () =>
       new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 
@@ -24,17 +43,18 @@ export const useChat = () => {
       timestamp: timestamp(),
     };
 
-    // Build full history for the model BEFORE state update
+    const base = historyOverride ?? messages;
     const historyForModel = [
-      ...messages.map((m) => ({
+      ...base.map((m) => ({
         role: m.isUser ? ("user" as const) : ("assistant" as const),
         content: m.content,
       })),
       { role: "user" as const, content },
     ];
 
-    setMessages((prev) => [...prev, userMessage]);
+    setMessages((prev) => [...(historyOverride ?? prev), userMessage]);
     setIsTyping(true);
+    abortRef.current = new AbortController();
 
     try {
       const { data, error } = await supabase.functions.invoke("chat", {
@@ -52,12 +72,39 @@ export const useChat = () => {
       };
       setMessages((prev) => [...prev, aiResponse]);
     } catch (err: unknown) {
+      if ((err as Error)?.name === "AbortError") return;
       const message = err instanceof Error ? err.message : "Something went wrong";
       toast.error("AI request failed", { description: message });
     } finally {
       setIsTyping(false);
+      abortRef.current = null;
     }
   }, [messages]);
+
+  const stop = useCallback(() => {
+    abortRef.current?.abort();
+    setIsTyping(false);
+  }, []);
+
+  const regenerate = useCallback(async () => {
+    // Drop last assistant message, resend last user message
+    const lastUserIdx = [...messages].reverse().findIndex((m) => m.isUser);
+    if (lastUserIdx === -1) return;
+    const idx = messages.length - 1 - lastUserIdx;
+    const historyBefore = messages.slice(0, idx);
+    const lastUser = messages[idx];
+    setMessages(historyBefore);
+    await sendMessage(lastUser.content, historyBefore);
+  }, [messages, sendMessage]);
+
+  const editLastUser = useCallback(async (newContent: string) => {
+    const lastUserIdx = [...messages].reverse().findIndex((m) => m.isUser);
+    if (lastUserIdx === -1) return;
+    const idx = messages.length - 1 - lastUserIdx;
+    const historyBefore = messages.slice(0, idx);
+    setMessages(historyBefore);
+    await sendMessage(newContent, historyBefore);
+  }, [messages, sendMessage]);
 
   const clearChat = useCallback(() => {
     setMessages([]);
@@ -67,6 +114,9 @@ export const useChat = () => {
     messages,
     isTyping,
     sendMessage,
+    stop,
+    regenerate,
+    editLastUser,
     clearChat,
   };
 };

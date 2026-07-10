@@ -1,41 +1,185 @@
+import { useState, memo } from "react";
+import ReactMarkdown from "react-markdown";
+import remarkGfm from "remark-gfm";
+import { Prism as SyntaxHighlighter } from "react-syntax-highlighter";
+import { oneDark, oneLight } from "react-syntax-highlighter/dist/esm/styles/prism";
+import { Check, Copy, Pencil, RefreshCw, ThumbsDown, ThumbsUp, Share2 } from "lucide-react";
+import { useTheme } from "@/components/theme-provider";
+import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { toast } from "sonner";
 
 interface ChatMessageProps {
   content: string;
   isUser: boolean;
   timestamp?: string;
+  isStreaming?: boolean;
+  isLast?: boolean;
+  onRegenerate?: () => void;
+  onEdit?: (newContent: string) => void;
 }
 
-export const ChatMessage = ({ content, isUser, timestamp }: ChatMessageProps) => {
+function CodeBlock({ inline, className, children, isDark }: any) {
+  const [copied, setCopied] = useState(false);
+  const match = /language-(\w+)/.exec(className || "");
+  const codeString = String(children).replace(/\n$/, "");
+
+  if (inline) return <code className={className}>{children}</code>;
+
+  const handleCopy = async () => {
+    await navigator.clipboard.writeText(codeString);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 1600);
+  };
+
   return (
-    <div
-      className={cn(
-        "flex w-full animate-fade-in-up",
-        isUser ? "justify-end" : "justify-start"
-      )}
-    >
-      <div
-        className={cn(
-          "max-w-[80%] md:max-w-[70%] rounded-2xl px-4 py-3 shadow-soft",
-          isUser
-            ? "gradient-message-user text-primary-foreground rounded-br-md"
-            : "gradient-message-ai text-foreground rounded-bl-md border border-border"
-        )}
+    <div className="group relative my-3 overflow-hidden rounded-xl border border-border bg-muted/40">
+      <div className="flex items-center justify-between border-b border-border bg-muted/60 px-3 py-1.5 text-xs">
+        <span className="font-mono text-muted-foreground">{match?.[1] ?? "text"}</span>
+        <button
+          onClick={handleCopy}
+          className="flex items-center gap-1 text-muted-foreground transition hover:text-foreground"
+        >
+          {copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+          {copied ? "Copied" : "Copy"}
+        </button>
+      </div>
+      <SyntaxHighlighter
+        language={match?.[1] ?? "text"}
+        style={isDark ? oneDark : oneLight}
+        customStyle={{ margin: 0, padding: "1rem", background: "transparent", fontSize: "0.85rem" }}
+        PreTag="div"
       >
-        <p className="text-sm md:text-base leading-relaxed whitespace-pre-wrap">
-          {content}
-        </p>
-        {timestamp && (
-          <span
+        {codeString}
+      </SyntaxHighlighter>
+    </div>
+  );
+}
+
+export const ChatMessage = memo(function ChatMessage({
+  content,
+  isUser,
+  timestamp,
+  isStreaming,
+  isLast,
+  onRegenerate,
+  onEdit,
+}: ChatMessageProps) {
+  const { resolvedTheme } = useTheme();
+  const isDark = resolvedTheme === "dark";
+  const [copied, setCopied] = useState(false);
+  const [liked, setLiked] = useState<"up" | "down" | null>(null);
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState(content);
+
+  const handleCopy = async () => {
+    await navigator.clipboard.writeText(content);
+    setCopied(true);
+    toast.success("Copied to clipboard");
+    setTimeout(() => setCopied(false), 1500);
+  };
+
+  const handleShare = async () => {
+    try {
+      if (navigator.share) {
+        await navigator.share({ text: content, title: "Nepali GPT" });
+      } else {
+        await navigator.clipboard.writeText(content);
+        toast.success("Copied — ready to share");
+      }
+    } catch { /* user cancelled */ }
+  };
+
+  return (
+    <div className={cn("group flex w-full animate-fade-in-up", isUser ? "justify-end" : "justify-start")}>
+      <div className={cn("flex max-w-full flex-col gap-1.5", isUser ? "items-end" : "items-start w-full")}>
+        {isUser ? (
+          editing ? (
+            <div className="w-full max-w-2xl rounded-2xl border border-primary/40 bg-card p-3 shadow-soft">
+              <textarea
+                value={draft}
+                onChange={(e) => setDraft(e.target.value)}
+                className="w-full resize-none rounded-lg bg-transparent p-2 text-sm outline-none"
+                rows={Math.min(8, Math.max(2, draft.split("\n").length))}
+                autoFocus
+              />
+              <div className="flex justify-end gap-2">
+                <Button size="sm" variant="ghost" onClick={() => { setDraft(content); setEditing(false); }}>
+                  Cancel
+                </Button>
+                <Button size="sm" onClick={() => { setEditing(false); onEdit?.(draft); }}>
+                  Send
+                </Button>
+              </div>
+            </div>
+          ) : (
+            <div className="max-w-[85%] md:max-w-[70%] rounded-2xl rounded-br-md bg-primary px-4 py-2.5 text-primary-foreground shadow-soft">
+              <p className="whitespace-pre-wrap text-sm leading-relaxed">{content}</p>
+            </div>
+          )
+        ) : (
+          <div className="w-full max-w-full">
+            <div className="prose-chat w-full">
+              <ReactMarkdown
+                remarkPlugins={[remarkGfm]}
+                components={{
+                  code: (props) => <CodeBlock {...props} isDark={isDark} />,
+                }}
+              >
+                {content || (isStreaming ? "" : " ")}
+              </ReactMarkdown>
+              {isStreaming && <span className="stream-caret" />}
+            </div>
+          </div>
+        )}
+
+        {/* Action bar */}
+        {!isStreaming && (
+          <div
             className={cn(
-              "text-xs mt-1 block opacity-70",
-              isUser ? "text-right" : "text-left"
+              "flex items-center gap-0.5 text-muted-foreground opacity-0 transition-opacity",
+              "group-hover:opacity-100 focus-within:opacity-100",
+              isUser ? "justify-end" : "justify-start"
             )}
           >
-            {timestamp}
-          </span>
+            <button onClick={handleCopy} aria-label="Copy" className="rounded-md p-1.5 hover:bg-muted hover:text-foreground">
+              {copied ? <Check className="h-3.5 w-3.5 text-success" /> : <Copy className="h-3.5 w-3.5" />}
+            </button>
+            {isUser && onEdit && (
+              <button onClick={() => setEditing(true)} aria-label="Edit" className="rounded-md p-1.5 hover:bg-muted hover:text-foreground">
+                <Pencil className="h-3.5 w-3.5" />
+              </button>
+            )}
+            {!isUser && (
+              <>
+                {isLast && onRegenerate && (
+                  <button onClick={onRegenerate} aria-label="Regenerate" className="rounded-md p-1.5 hover:bg-muted hover:text-foreground">
+                    <RefreshCw className="h-3.5 w-3.5" />
+                  </button>
+                )}
+                <button
+                  onClick={() => setLiked(liked === "up" ? null : "up")}
+                  aria-label="Like"
+                  className={cn("rounded-md p-1.5 hover:bg-muted hover:text-foreground", liked === "up" && "text-success")}
+                >
+                  <ThumbsUp className="h-3.5 w-3.5" />
+                </button>
+                <button
+                  onClick={() => setLiked(liked === "down" ? null : "down")}
+                  aria-label="Dislike"
+                  className={cn("rounded-md p-1.5 hover:bg-muted hover:text-foreground", liked === "down" && "text-danger")}
+                >
+                  <ThumbsDown className="h-3.5 w-3.5" />
+                </button>
+                <button onClick={handleShare} aria-label="Share" className="rounded-md p-1.5 hover:bg-muted hover:text-foreground">
+                  <Share2 className="h-3.5 w-3.5" />
+                </button>
+              </>
+            )}
+            {timestamp && <span className="ml-1 text-[10px]">{timestamp}</span>}
+          </div>
         )}
       </div>
     </div>
   );
-};
+});
