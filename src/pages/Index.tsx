@@ -8,6 +8,7 @@ import { ChatInput } from "@/components/chat/ChatInput";
 import { ThinkingIndicator } from "@/components/chat/ThinkingIndicator";
 import { useChat } from "@/hooks/useChat";
 import { useThreads } from "@/hooks/useThreads";
+import { BottomNav } from "@/components/layout/BottomNav";
 import logo from "@/assets/logo.png";
 
 const Index = () => {
@@ -19,7 +20,6 @@ const Index = () => {
     deleteThread,
     togglePin,
     renameThread,
-    setMessages: persistMessages,
   } = useThreads();
 
   const activeThread = threadId ? threads.find((t) => t.id === threadId) : undefined;
@@ -28,9 +28,6 @@ const Index = () => {
   const { messages, isTyping, sendMessage, stop, regenerate, editLastUser } = useChat({
     initialMessages,
     threadId,
-    onMessagesChange: (msgs) => {
-      if (threadId) persistMessages(threadId, msgs);
-    },
   });
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
@@ -38,19 +35,19 @@ const Index = () => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages, isTyping]);
 
-  const handleNewChat = useCallback(() => {
-    const t = createThread();
-    navigate(`/c/${t.id}`);
+  const handleNewChat = useCallback(async () => {
+    const t = await createThread();
+    if (t) navigate(`/c/${t.id}`);
   }, [createThread, navigate]);
 
   const handleSend = useCallback(
-    (content: string) => {
+    async (content: string) => {
       if (!threadId) {
-        // create a thread and forward the first message
-        const t = createThread(content.slice(0, 60));
-        navigate(`/c/${t.id}`, { state: { firstMessage: content } });
-        // fire the message on the new thread page after nav
-        // simplest: also send now — hook uses threadId only for persistence
+        const t = await createThread(content.slice(0, 60));
+        if (!t) return;
+        navigate(`/c/${t.id}`);
+        // sendMessage's threadId closure will pick up on next render; force a small
+        // delay so the URL param propagates before persisting.
         setTimeout(() => sendMessage(content), 0);
       } else {
         sendMessage(content);
@@ -73,7 +70,7 @@ const Index = () => {
           onTogglePin={togglePin}
         />
 
-        <div className="relative flex min-h-dvh flex-1 flex-col">
+        <div className="relative flex min-h-dvh flex-1 flex-col pb-16 md:pb-0">
           <div className="pointer-events-none absolute inset-0 gradient-surface" />
 
           <header className="relative z-10 flex h-14 items-center gap-2 border-b border-border/60 bg-background/70 px-3 backdrop-blur-md md:px-4">
@@ -124,6 +121,7 @@ const Index = () => {
             </div>
           </main>
         </div>
+        <BottomNav />
       </div>
     </SidebarProvider>
   );
