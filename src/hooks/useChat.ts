@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import type { StoredMessage } from "./useThreads";
+import { useAuth } from "./useAuth";
 
 export interface Message {
   id: string;
@@ -17,6 +18,7 @@ interface UseChatArgs {
 }
 
 export const useChat = ({ initialMessages = [], onMessagesChange, threadId }: UseChatArgs = {}) => {
+  const { user } = useAuth();
   const [messages, setMessages] = useState<Message[]>(initialMessages);
   const [isTyping, setIsTyping] = useState(false);
   const abortRef = useRef<AbortController | null>(null);
@@ -56,6 +58,17 @@ export const useChat = ({ initialMessages = [], onMessagesChange, threadId }: Us
     setIsTyping(true);
     abortRef.current = new AbortController();
 
+    // Persist the user message immediately.
+    if (threadId && user) {
+      const { error } = await supabase.from("messages").insert({
+        thread_id: threadId,
+        user_id: user.id,
+        role: "user",
+        content,
+      });
+      if (error) console.error("persist user msg failed", error);
+    }
+
     try {
       const { data, error } = await supabase.functions.invoke("chat", {
         body: { messages: historyForModel },
@@ -71,6 +84,23 @@ export const useChat = ({ initialMessages = [], onMessagesChange, threadId }: Us
         timestamp: timestamp(),
       };
       setMessages((prev) => [...prev, aiResponse]);
+
+      if (threadId && user && aiResponse.content) {
+        const { error: insErr } = await supabase.from("messages").insert({
+          thread_id: threadId,
+          user_id: user.id,
+          role: "assistant",
+          content: aiResponse.content,
+        });
+        if (insErr) console.error("persist ai msg failed", insErr);
+        // touch thread updated_at + auto-title
+        const patch: Record<string, unknown> = {};
+        if (base.length === 0) patch.title = content.slice(0, 60);
+        await supabase
+          .from("threads")
+          .update({ ...patch, updated_at: new Date().toISOString() })
+          .eq("id", threadId);
+      }
     } catch (err: unknown) {
       if ((err as Error)?.name === "AbortError") return;
       const message = err instanceof Error ? err.message : "Something went wrong";
@@ -79,7 +109,7 @@ export const useChat = ({ initialMessages = [], onMessagesChange, threadId }: Us
       setIsTyping(false);
       abortRef.current = null;
     }
-  }, [messages]);
+  }, [messages, threadId, user]);
 
   const stop = useCallback(() => {
     abortRef.current?.abort();

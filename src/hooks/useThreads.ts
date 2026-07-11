@@ -1,4 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
+import { supabase } from "@/integrations/supabase/client";
+import { useAuth } from "./useAuth";
+import { toast } from "sonner";
 
 export interface StoredMessage {
   id: string;
@@ -12,86 +15,132 @@ export interface Thread {
   title: string;
   messages: StoredMessage[];
   pinned: boolean;
-  folder?: string;
   updatedAt: number;
   createdAt: number;
 }
 
-const STORAGE_KEY = "nepali-gpt.threads.v1";
-
-function loadThreads(): Thread[] {
-  if (typeof window === "undefined") return [];
-  try {
-    const raw = window.localStorage.getItem(STORAGE_KEY);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw) as Thread[];
-    return Array.isArray(parsed) ? parsed : [];
-  } catch {
-    return [];
-  }
-}
-
-function persist(threads: Thread[]) {
-  try {
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(threads));
-  } catch {
-    /* ignore quota */
-  }
-}
-
-export function makeThreadId() {
-  return `t_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
+function fmtTime(iso: string) {
+  return new Date(iso).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 }
 
 export function useThreads() {
-  const [threads, setThreads] = useState<Thread[]>(() => loadThreads());
+  const { user } = useAuth();
+  const [threads, setThreads] = useState<Thread[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  const loadAll = useCallback(async () => {
+    if (!user) {
+      setThreads([]);
+      setLoading(false);
+      return;
+    }
+    setLoading(true);
+    const { data: threadRows, error: tErr } = await supabase
+      .from("threads")
+      .select("id, title, pinned, created_at, updated_at")
+      .order("updated_at", { ascending: false });
+    if (tErr) {
+      toast.error("Failed to load chats", { description: tErr.message });
+      setLoading(false);
+      return;
+    }
+    const ids = (threadRows ?? []).map((t) => t.id);
+    let msgsByThread: Record<string, StoredMessage[]> = {};
+    if (ids.length) {
+      const { data: msgRows, error: mErr } = await supabase
+        .from("messages")
+        .select("id, thread_id, role, content, created_at")
+        .in("thread_id", ids)
+        .order("created_at", { ascending: true });
+      if (mErr) {
+        toast.error("Failed to load messages", { description: mErr.message });
+      } else {
+        for (const m of msgRows ?? []) {
+          (msgsByThread[m.thread_id] ??= []).push({
+            id: m.id,
+            content: m.content,
+            isUser: m.role === "user",
+            timestamp: fmtTime(m.created_at),
+          });
+        }
+      }
+    }
+    setThreads(
+      (threadRows ?? []).map((t) => ({
+        id: t.id,
+        title: t.title,
+        pinned: t.pinned,
+        messages: msgsByThread[t.id] ?? [],
+        updatedAt: new Date(t.updated_at).getTime(),
+        createdAt: new Date(t.created_at).getTime(),
+      }))
+    );
+    setLoading(false);
+  }, [user]);
 
   useEffect(() => {
-    persist(threads);
-  }, [threads]);
+    loadAll();
+  }, [loadAll]);
 
-  const createThread = useCallback((initialTitle = "New chat"): Thread => {
-    const now = Date.now();
-    const t: Thread = {
-      id: makeThreadId(),
-      title: initialTitle,
-      messages: [],
-      pinned: false,
-      updatedAt: now,
-      createdAt: now,
-    };
-    setThreads((prev) => [t, ...prev]);
-    return t;
-  }, []);
+  const createThread = useCallback(
+    async (initialTitle = "New chat"): Promise<Thread | null> => {
+      if (!user) return null;
+      const { data, error } = await supabase
+        .from("threads")
+        .insert({ user_id: user.id, title: initialTitle })
+        .select()
+        .single();
+      if (error || !data) {
+        toast.error("Failed to create chat", { description: error?.message });
+        return null;
+      }
+      const t: Thread = {
+        id: data.id,
+        title: data.title,
+        pinned: data.pinned,
+        messages: [],
+        updatedAt: new Date(data.updated_at).getTime(),
+        createdAt: new Date(data.created_at).getTime(),
+      };
+      setThreads((prev) => [t, ...prev]);
+      return t;
+    },
+    [user]
+  );
 
-  const updateThread = useCallback((id: string, patch: Partial<Thread>) => {
-    setThreads((prev) =>
-      prev.map((t) => (t.id === id ? { ...t, ...patch, updatedAt: Date.now() } : t))
-    );
-  }, []);
-
-  const deleteThread = useCallback((id: string) => {
+  const deleteThread = useCallback(async (id: string) => {
     setThreads((prev) => prev.filter((t) => t.id !== id));
+    const { error } = await supabase.from("threads").delete().eq("id", id);
+    if (error) toast.error("Delete failed", { description: error.message });
   }, []);
 
-  const togglePin = useCallback((id: string) => {
-    setThreads((prev) =>
-      prev.map((t) => (t.id === id ? { ...t, pinned: !t.pinned, updatedAt: Date.now() } : t))
-    );
+  const togglePin = useCallback(
+    async (id: string) => {
+      const current = threads.find((t) => t.id === id);
+      if (!current) return;
+      const next = !current.pinned;
+      setThreads((prev) => prev.map((t) => (t.id === id ? { ...t, pinned: next } : t)));
+      const { error } = await supabase.from("threads").update({ pinned: next }).eq("id", id);
+      if (error) toast.error("Pin failed", { description: error.message });
+    },
+    [threads]
+  );
+
+  const renameThread = useCallback(async (id: string, title: string) => {
+    const clean = title.trim() || "Untitled";
+    setThreads((prev) => prev.map((t) => (t.id === id ? { ...t, title: clean } : t)));
+    const { error } = await supabase.from("threads").update({ title: clean }).eq("id", id);
+    if (error) toast.error("Rename failed", { description: error.message });
   }, []);
 
-  const renameThread = useCallback((id: string, title: string) => {
-    updateThread(id, { title: title.trim() || "Untitled" });
-  }, [updateThread]);
-
+  // Called by useChat after each successful send to reconcile local view.
   const setMessages = useCallback((id: string, messages: StoredMessage[]) => {
     setThreads((prev) => {
       const found = prev.find((t) => t.id === id);
       if (!found) return prev;
+      const firstUser = messages.find((m) => m.isUser);
       const title =
-        found.title === "New chat" && messages.find((m) => m.isUser)
-          ? messages.find((m) => m.isUser)!.content.slice(0, 60)
-          : found.title;
+        found.title === "New chat" && firstUser ? firstUser.content.slice(0, 60) : found.title;
       return prev.map((t) =>
         t.id === id ? { ...t, messages, title, updatedAt: Date.now() } : t
       );
@@ -100,11 +149,12 @@ export function useThreads() {
 
   return {
     threads,
+    loading,
     createThread,
-    updateThread,
     deleteThread,
     togglePin,
     renameThread,
     setMessages,
+    reload: loadAll,
   };
 }
