@@ -9,6 +9,7 @@ export interface Message {
   content: string;
   isUser: boolean;
   timestamp: string;
+  streaming?: boolean;
 }
 
 interface UseChatArgs {
@@ -22,6 +23,14 @@ export const useChat = ({ initialMessages = [], onMessagesChange, threadId }: Us
   const [messages, setMessages] = useState<Message[]>(initialMessages);
   const [isTyping, setIsTyping] = useState(false);
   const abortRef = useRef<AbortController | null>(null);
+  const streamTimerRef = useRef<number | null>(null);
+
+  const clearStreamTimer = () => {
+    if (streamTimerRef.current !== null) {
+      window.clearInterval(streamTimerRef.current);
+      streamTimerRef.current = null;
+    }
+  };
 
   // Re-seed when thread changes
   useEffect(() => {
@@ -77,13 +86,46 @@ export const useChat = ({ initialMessages = [], onMessagesChange, threadId }: Us
       if (error) throw error;
       if (data?.error) throw new Error(data.error);
 
+      const fullContent: string = data?.content ?? "";
+      const aiId = (Date.now() + 1).toString();
+      const aiTs = timestamp();
+
+      // Push empty streaming message, then reveal progressively (typewriter).
+      setMessages((prev) => [
+        ...prev,
+        { id: aiId, content: "", isUser: false, timestamp: aiTs, streaming: true },
+      ]);
+      setIsTyping(false); // hide the "Thinking…" bubble; caret takes over
+
+      await new Promise<void>((resolve) => {
+        // Reveal ~2 chars per tick, faster for long responses so it never drags.
+        const chunk = Math.max(2, Math.ceil(fullContent.length / 400));
+        const interval = 16;
+        let i = 0;
+        clearStreamTimer();
+        streamTimerRef.current = window.setInterval(() => {
+          i = Math.min(fullContent.length, i + chunk);
+          setMessages((prev) =>
+            prev.map((m) =>
+              m.id === aiId ? { ...m, content: fullContent.slice(0, i) } : m
+            )
+          );
+          if (i >= fullContent.length) {
+            clearStreamTimer();
+            setMessages((prev) =>
+              prev.map((m) => (m.id === aiId ? { ...m, streaming: false } : m))
+            );
+            resolve();
+          }
+        }, interval);
+      });
+
       const aiResponse: Message = {
-        id: (Date.now() + 1).toString(),
-        content: data?.content ?? "",
+        id: aiId,
+        content: fullContent,
         isUser: false,
-        timestamp: timestamp(),
+        timestamp: aiTs,
       };
-      setMessages((prev) => [...prev, aiResponse]);
 
       if (threadId && user && aiResponse.content) {
         const { error: insErr } = await supabase.from("messages").insert({
@@ -107,12 +149,18 @@ export const useChat = ({ initialMessages = [], onMessagesChange, threadId }: Us
       toast.error("AI request failed", { description: message });
     } finally {
       setIsTyping(false);
+      clearStreamTimer();
       abortRef.current = null;
     }
   }, [messages, threadId, user]);
 
   const stop = useCallback(() => {
     abortRef.current?.abort();
+    clearStreamTimer();
+    // Finalize any in-progress streaming message
+    setMessages((prev) =>
+      prev.map((m) => (m.streaming ? { ...m, streaming: false } : m))
+    );
     setIsTyping(false);
   }, []);
 

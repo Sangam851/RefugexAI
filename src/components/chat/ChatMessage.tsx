@@ -82,7 +82,7 @@ export const ChatMessage = memo(function ChatMessage({
   const handleShare = async () => {
     try {
       if (navigator.share) {
-        await navigator.share({ text: content, title: "Nepali GPT" });
+        await navigator.share({ text: content, title: "Sajilox.AI" });
       } else {
         await navigator.clipboard.writeText(content);
         toast.success("Copied — ready to share");

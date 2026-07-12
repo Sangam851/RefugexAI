@@ -84,7 +84,7 @@ export default function Auth() {
           <div className="mb-3 flex h-12 w-12 items-center justify-center overflow-hidden rounded-2xl bg-card ring-1 ring-border">
             <img src={logo} alt="" className="h-full w-full object-contain" />
           </div>
-          <h1 className="font-serif text-2xl tracking-tight">Sajilox: Smart Nepali AI</h1>
+          <h1 className="font-serif text-2xl tracking-tight">Sajilox<span className="text-primary">.AI</span></h1>
           <p className="mt-1 text-sm text-muted-foreground">Sign in to sync your chats across devices.</p>
         </div>
 
