@@ -27,7 +27,7 @@ export const WelcomeHero = ({ onSelect, userName }: WelcomeHeroProps) => {
       <div className="relative mb-6">
         <div className="absolute -inset-6 rounded-full bg-gradient-to-br from-primary/30 via-accent/20 to-transparent blur-2xl animate-pulse-soft" />
         <div className="relative h-20 w-20 animate-float overflow-hidden rounded-3xl bg-card p-2 shadow-elevated ring-1 ring-border md:h-24 md:w-24">
-          <img src={logo} alt="Nepali GPT" className="h-full w-full object-contain" width={96} height={96} />
+          <img src={logo} alt="Sajilox.AI" className="h-full w-full object-contain" width={96} height={96} />
         </div>
       </div>
 

@@ -88,7 +88,7 @@ export const ChatInput = ({ onSend, disabled, onStop, isStreaming }: ChatInputPr
           value={message}
           onChange={(e) => setMessage(e.target.value)}
           onKeyDown={handleKeyDown}
-          placeholder="Message Nepali GPT…"
+          placeholder="Message Sajilox.AI…"
           rows={1}
           className="max-h-60 min-h-[52px] w-full resize-none rounded-3xl bg-transparent px-5 pt-4 pb-1 text-[15px] leading-relaxed outline-none placeholder:text-muted-foreground"
         />
@@ -163,7 +163,7 @@ export const ChatInput = ({ onSend, disabled, onStop, isStreaming }: ChatInputPr
         </div>
       </div>
       <p className="mx-auto mt-2 max-w-3xl text-center text-[11px] text-muted-foreground">
-        Nepali GPT can make mistakes. Verify important information.
+        Sajilox.AI can make mistakes. Verify important information.
       </p>
     </div>
   );

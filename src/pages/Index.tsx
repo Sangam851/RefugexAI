@@ -79,7 +79,7 @@ const Index = () => {
               <div className="flex h-7 w-7 items-center justify-center overflow-hidden rounded-lg bg-card ring-1 ring-border md:hidden">
                 <img src={logo} alt="" width={28} height={28} className="h-full w-full object-contain" />
               </div>
-              <span className="font-serif text-base tracking-tight md:hidden">Sajilox</span>
+              <span className="font-serif text-base tracking-tight md:hidden">Sajilox<span className="text-primary">.AI</span></span>
             </div>
             <div className="ml-auto text-xs text-muted-foreground">
               <span className="rounded-full border border-border bg-card px-2.5 py-1">

@@ -109,9 +109,9 @@ export function AppSidebar({ threads, activeThreadId, onNewChat, onRename, onDel
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2 overflow-hidden">
               <div className="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-card ring-1 ring-border">
-                <img src={logo} alt="Sajilox: Smart Nepali AI" width={32} height={32} className="h-full w-full object-contain" />
+                <img src={logo} alt="Sajilox.AI" width={32} height={32} className="h-full w-full object-contain" />
               </div>
-              {!collapsed && <span className="font-serif text-lg tracking-tight">Sajilox</span>}
+              {!collapsed && <span className="font-serif text-lg tracking-tight">Sajilox<span className="text-primary">.AI</span></span>}
             </div>
             <Button variant="ghost" size="icon" onClick={toggleSidebar} className="h-8 w-8" aria-label="Toggle sidebar">
               <PanelLeft className="h-4 w-4" />
