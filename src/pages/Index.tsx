@@ -101,6 +101,7 @@ const Index = () => {
                       isUser={message.isUser}
                       timestamp={message.timestamp}
                       isLast={i === messages.length - 1}
+                      isStreaming={message.streaming}
                       onRegenerate={regenerate}
                       onEdit={editLastUser}
                     />
