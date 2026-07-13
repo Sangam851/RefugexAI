@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
 import { AppSidebar } from "@/components/layout/AppSidebar";
@@ -9,6 +9,8 @@ import { ThinkingIndicator } from "@/components/chat/ThinkingIndicator";
 import { useChat } from "@/hooks/useChat";
 import { useThreads } from "@/hooks/useThreads";
 import { BottomNav } from "@/components/layout/BottomNav";
+import { Button } from "@/components/ui/button";
+import { ArrowDown } from "lucide-react";
 import logo from "@/assets/logo.png";
 
 const Index = () => {
@@ -23,17 +25,50 @@ const Index = () => {
   } = useThreads();
 
   const activeThread = threadId ? threads.find((t) => t.id === threadId) : undefined;
-  const initialMessages = useMemo(() => activeThread?.messages ?? [], [activeThread?.id]);
+  const initialMessages = useMemo(
+    () => activeThread?.messages ?? [],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [activeThread?.id, activeThread?.messages?.length]
+  );
 
   const { messages, isTyping, sendMessage, stop, regenerate, editLastUser } = useChat({
     initialMessages,
     threadId,
   });
 
+  const scrollRef = useRef<HTMLDivElement>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
+  const [atBottom, setAtBottom] = useState(true);
+
+  const scrollToBottom = useCallback((behavior: ScrollBehavior = "smooth") => {
+    const el = scrollRef.current;
+    if (!el) return;
+    el.scrollTo({ top: el.scrollHeight, behavior });
+  }, []);
+
+  // Track whether the user is near the bottom so auto-scroll never fights them.
   useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [messages, isTyping]);
+    const el = scrollRef.current;
+    if (!el) return;
+    const onScroll = () => {
+      const distance = el.scrollHeight - el.scrollTop - el.clientHeight;
+      setAtBottom(distance < 80);
+    };
+    onScroll();
+    el.addEventListener("scroll", onScroll, { passive: true });
+    return () => el.removeEventListener("scroll", onScroll);
+  }, []);
+
+  // Snap to bottom when opening a thread.
+  useLayoutEffect(() => {
+    scrollToBottom("auto");
+    setAtBottom(true);
+  }, [threadId, scrollToBottom]);
+
+  // Follow new content only if the user hasn't scrolled up.
+  useEffect(() => {
+    if (atBottom) scrollToBottom("smooth");
+  }, [messages, isTyping, atBottom, scrollToBottom]);
 
   const handleNewChat = useCallback(async () => {
     const t = await createThread();
@@ -89,7 +124,7 @@ const Index = () => {
           </header>
 
           <main className="relative z-10 flex flex-1 flex-col overflow-hidden">
-            <div className="flex-1 overflow-y-auto scrollbar-thin">
+            <div ref={scrollRef} className="chat-scroll relative flex-1 overflow-y-auto scrollbar-thin">
               {!hasMessages ? (
                 <WelcomeHero onSelect={handleSend} />
               ) : (
@@ -111,6 +146,21 @@ const Index = () => {
                 </div>
               )}
             </div>
+
+            {hasMessages && !atBottom && (
+              <div className="pointer-events-none relative z-10 mx-auto -mt-2 flex w-full max-w-3xl justify-center px-4">
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  onClick={() => scrollToBottom("smooth")}
+                  className="pointer-events-auto h-9 gap-1.5 rounded-full border border-border bg-card/95 px-3 shadow-md backdrop-blur"
+                  aria-label="Scroll to latest message"
+                >
+                  <ArrowDown className="h-4 w-4" />
+                  <span className="text-xs">Latest</span>
+                </Button>
+              </div>
+            )}
 
             <div className="border-t border-border/60 bg-background/70 backdrop-blur-md">
               <ChatInput
