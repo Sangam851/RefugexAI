@@ -32,11 +32,15 @@ export const useChat = ({ initialMessages = [], onMessagesChange, threadId }: Us
     }
   };
 
-  // Re-seed when thread changes
+  // Re-seed when the thread changes OR when the persisted history for the
+  // current thread finally loads (threads load async — the first render for a
+  // deep-linked /c/:id often has an empty initialMessages, then the real
+  // history streams in shortly after).
+  const seedKey = `${threadId ?? "none"}|${initialMessages.length}`;
   useEffect(() => {
     setMessages(initialMessages);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [threadId]);
+  }, [seedKey]);
 
   useEffect(() => {
     onMessagesChange?.(messages);
@@ -98,23 +102,26 @@ export const useChat = ({ initialMessages = [], onMessagesChange, threadId }: Us
       setIsTyping(false); // hide the "Thinking…" bubble; caret takes over
 
       await new Promise<void>((resolve) => {
-        // Reveal ~2 chars per tick, faster for long responses so it never drags.
-        const chunk = Math.max(2, Math.ceil(fullContent.length / 400));
-        const interval = 16;
+        // Reveal on a fixed cadence (~30 fps) with chunk sized to finish in
+        // ~4s regardless of length. Prevents layout vibration by keeping each
+        // frame's DOM churn small and predictable.
+        const totalFrames = 120;
+        const chunk = Math.max(3, Math.ceil(fullContent.length / totalFrames));
+        const interval = 33;
         let i = 0;
         clearStreamTimer();
         streamTimerRef.current = window.setInterval(() => {
           i = Math.min(fullContent.length, i + chunk);
+          const done = i >= fullContent.length;
           setMessages((prev) =>
             prev.map((m) =>
-              m.id === aiId ? { ...m, content: fullContent.slice(0, i) } : m
+              m.id === aiId
+                ? { ...m, content: fullContent.slice(0, i), streaming: !done }
+                : m
             )
           );
-          if (i >= fullContent.length) {
+          if (done) {
             clearStreamTimer();
-            setMessages((prev) =>
-              prev.map((m) => (m.id === aiId ? { ...m, streaming: false } : m))
-            );
             resolve();
           }
         }, interval);

@@ -258,3 +258,23 @@
   padding: 0.5em 0.75em; border-bottom: 1px solid hsl(var(--border)); text-align: left;
 }
 .prose-chat th { background: hsl(var(--muted)); font-weight: 600; }
+.prose-chat hr {
+  border: 0;
+  border-top: 1px solid hsl(var(--border));
+  margin: 1.25em 0;
+}
+.prose-chat ul { list-style: disc; }
+.prose-chat ol { list-style: decimal; }
+.prose-chat ul ul { list-style: circle; }
+.prose-chat li::marker { color: hsl(var(--muted-foreground)); }
+.prose-chat li > p { margin: 0.15em 0; }
+/* Task lists (GFM) */
+.prose-chat li.task-list-item { list-style: none; margin-left: -1.25em; }
+.prose-chat li.task-list-item input[type="checkbox"] {
+  margin-right: 0.5em; transform: translateY(1px); accent-color: hsl(var(--primary));
+}
+
+/* Chat scroll container: kill anchor-scroll jump during streaming so the
+   browser never yanks the viewport when text mutates above the fold. */
+.chat-scroll { overflow-anchor: none; scroll-behavior: smooth; overscroll-behavior: contain; }
+.chat-scroll * { overflow-anchor: none; }

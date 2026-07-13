@@ -15,7 +15,14 @@ export function ProtectedRoute({ children }: { children: React.ReactNode }) {
   }
 
   if (!session) {
-    return <Navigate to="/auth" state={{ from: location.pathname }} replace />;
+    const seen = typeof window !== "undefined" && localStorage.getItem("sajilox.welcomed") === "1";
+    return (
+      <Navigate
+        to={seen ? "/auth" : "/welcome"}
+        state={{ from: location.pathname }}
+        replace
+      />
+    );
   }
 
   return <>{children}</>;
