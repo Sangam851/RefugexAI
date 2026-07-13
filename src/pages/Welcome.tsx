@@ -9,6 +9,10 @@ export default function Welcome() {
   const navigate = useNavigate();
   const { session, loading } = useAuth();
 
+  useEffect(() => {
+    try { localStorage.setItem("sajilox.welcomed", "1"); } catch { /* storage disabled */ }
+  }, []);
+
   // Already signed in? Skip the welcome screen.
   useEffect(() => {
     if (!loading && session) navigate("/", { replace: true });

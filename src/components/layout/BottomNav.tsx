@@ -1,11 +1,11 @@
 import { NavLink } from "react-router-dom";
-import { Home, MessageSquare, LayoutGrid, History, User } from "lucide-react";
+import { Home, MessageSquare, Info, History, User } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 const items = [
   { to: "/home", label: "Home", icon: Home },
   { to: "/", label: "Chat", icon: MessageSquare },
-  { to: "/tools", label: "Tools", icon: LayoutGrid },
+  { to: "/about", label: "About", icon: Info },
   { to: "/history", label: "History", icon: History },
   { to: "/profile", label: "Profile", icon: User },
 ];

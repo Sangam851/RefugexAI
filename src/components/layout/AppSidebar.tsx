@@ -9,6 +9,7 @@ import {
   Pencil,
   Trash2,
   Settings,
+  Info,
   Sun,
   Moon,
   Monitor,
@@ -47,6 +48,7 @@ import { useTheme } from "@/components/theme-provider";
 import { cn } from "@/lib/utils";
 import type { Thread } from "@/hooks/useThreads";
 import logo from "@/assets/logo.png";
+import { useNavigate } from "react-router-dom";
 
 interface AppSidebarProps {
   threads: Thread[];
@@ -77,6 +79,7 @@ export function AppSidebar({ threads, activeThreadId, onNewChat, onRename, onDel
   const [renameValue, setRenameValue] = useState("");
   const { theme, setTheme } = useTheme();
   const { toggleSidebar, state } = useSidebar();
+  const nav = useNavigate();
   const collapsed = state === "collapsed";
 
   const filtered = useMemo(() => {
@@ -244,8 +247,11 @@ export function AppSidebar({ threads, activeThreadId, onNewChat, onRename, onDel
                   <Monitor className="mr-2 h-4 w-4" /> System {theme === "system" && "✓"}
                 </DropdownMenuItem>
                 <DropdownMenuSeparator />
-                <DropdownMenuItem>
+                <DropdownMenuItem onClick={() => nav("/settings")}>
                   <Settings className="mr-2 h-4 w-4" /> Settings
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={() => nav("/about")}>
+                  <Info className="mr-2 h-4 w-4" /> About
                 </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
