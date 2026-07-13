@@ -48,7 +48,6 @@ import { useTheme } from "@/components/theme-provider";
 import { cn } from "@/lib/utils";
 import type { Thread } from "@/hooks/useThreads";
 import logo from "@/assets/logo.png";
-import { useNavigate } from "react-router-dom";
 
 interface AppSidebarProps {
   threads: Thread[];
