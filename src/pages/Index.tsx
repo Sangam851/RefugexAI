@@ -95,7 +95,7 @@ const Index = () => {
 
   return (
     <SidebarProvider defaultOpen>
-      <div className="flex min-h-dvh w-full bg-background">
+      <div className="flex h-dvh w-full overflow-hidden bg-background">
         <AppSidebar
           threads={threads}
           activeThreadId={threadId}
@@ -105,7 +105,7 @@ const Index = () => {
           onTogglePin={togglePin}
         />
 
-        <div className="relative flex min-h-dvh flex-1 flex-col pb-16 md:pb-0">
+        <div className="relative flex h-dvh min-h-0 flex-1 flex-col pb-16 md:pb-0">
           <div className="pointer-events-none absolute inset-0 gradient-surface" />
 
           <header className="relative z-10 flex h-14 items-center gap-2 border-b border-border/60 bg-background/70 px-3 backdrop-blur-md md:px-4">
@@ -123,8 +123,8 @@ const Index = () => {
             </div>
           </header>
 
-          <main className="relative z-10 flex flex-1 flex-col overflow-hidden">
-            <div ref={scrollRef} className="chat-scroll relative flex-1 overflow-y-auto scrollbar-thin">
+          <main className="relative z-10 flex min-h-0 flex-1 flex-col overflow-hidden">
+            <div ref={scrollRef} className="chat-scroll relative min-h-0 flex-1 overflow-y-auto overflow-x-hidden scrollbar-thin">
               {!hasMessages ? (
                 <WelcomeHero onSelect={handleSend} />
               ) : (
