@@ -31,7 +31,7 @@ const Index = () => {
     [activeThread?.id, activeThread?.messages?.length]
   );
 
-  const { messages, isTyping, sendMessage, stop, regenerate, editLastUser } = useChat({
+  const { messages, isTyping, progressLabel, sendMessage, stop, regenerate, editLastUser } = useChat({
     initialMessages,
     threadId,
   });
@@ -76,16 +76,14 @@ const Index = () => {
   }, [createThread, navigate]);
 
   const handleSend = useCallback(
-    async (content: string) => {
+    async (content: string, mode: "chat" | "web" | "research" = "chat") => {
       if (!threadId) {
         const t = await createThread(content.slice(0, 60));
         if (!t) return;
         navigate(`/c/${t.id}`);
-        // sendMessage's threadId closure will pick up on next render; force a small
-        // delay so the URL param propagates before persisting.
-        setTimeout(() => sendMessage(content), 0);
+        setTimeout(() => sendMessage(content, undefined, mode), 0);
       } else {
-        sendMessage(content);
+        sendMessage(content, undefined, mode);
       }
     },
     [threadId, createThread, navigate, sendMessage]
@@ -141,7 +139,7 @@ const Index = () => {
                       onEdit={editLastUser}
                     />
                   ))}
-                  {isTyping && <ThinkingIndicator />}
+                  {isTyping && <ThinkingIndicator label={progressLabel} />}
                   <div ref={messagesEndRef} />
                 </div>
               )}
