@@ -12,6 +12,8 @@ export interface Message {
   streaming?: boolean;
 }
 
+export type ChatMode = "chat" | "web" | "research";
+
 interface UseChatArgs {
   initialMessages?: StoredMessage[];
   onMessagesChange?: (messages: StoredMessage[]) => void;
@@ -22,6 +24,7 @@ export const useChat = ({ initialMessages = [], onMessagesChange, threadId }: Us
   const { user } = useAuth();
   const [messages, setMessages] = useState<Message[]>(initialMessages);
   const [isTyping, setIsTyping] = useState(false);
+  const [progressLabel, setProgressLabel] = useState<string>("Thinking");
   const abortRef = useRef<AbortController | null>(null);
   const streamTimerRef = useRef<number | null>(null);
 
@@ -47,7 +50,7 @@ export const useChat = ({ initialMessages = [], onMessagesChange, threadId }: Us
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [messages]);
 
-  const sendMessage = useCallback(async (content: string, historyOverride?: Message[]) => {
+  const sendMessage = useCallback(async (content: string, historyOverride?: Message[], mode: ChatMode = "chat") => {
     const timestamp = () =>
       new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 
@@ -69,6 +72,9 @@ export const useChat = ({ initialMessages = [], onMessagesChange, threadId }: Us
 
     setMessages((prev) => [...(historyOverride ?? prev), userMessage]);
     setIsTyping(true);
+    setProgressLabel(
+      mode === "web" ? "Searching the web" : mode === "research" ? "Researching" : "Thinking"
+    );
     abortRef.current = new AbortController();
 
     // Persist the user message immediately.
@@ -82,10 +88,33 @@ export const useChat = ({ initialMessages = [], onMessagesChange, threadId }: Us
       if (error) console.error("persist user msg failed", error);
     }
 
+    // Rotate research progress labels so users see phased feedback.
+    let progressTimer: number | null = null;
+    if (mode === "research") {
+      const phases = ["Researching", "Reading sources", "Analyzing", "Writing report"];
+      let i = 0;
+      setProgressLabel(phases[0]);
+      progressTimer = window.setInterval(() => {
+        i = Math.min(phases.length - 1, i + 1);
+        setProgressLabel(phases[i]);
+      }, 2500);
+    }
+
     try {
-      const { data, error } = await supabase.functions.invoke("chat", {
-        body: { messages: historyForModel },
-      });
+      let data: { content?: string; error?: string } | null = null;
+      let error: unknown = null;
+      if (mode === "web") {
+        const res = await supabase.functions.invoke("web-search", {
+          body: { query: content, history: base.map((m) => ({ role: m.isUser ? "user" : "assistant", content: m.content })) },
+        });
+        data = res.data; error = res.error;
+      } else if (mode === "research") {
+        const res = await supabase.functions.invoke("deep-research", { body: { query: content } });
+        data = res.data; error = res.error;
+      } else {
+        const res = await supabase.functions.invoke("chat", { body: { messages: historyForModel } });
+        data = res.data; error = res.error;
+      }
 
       if (error) throw error;
       if (data?.error) throw new Error(data.error);
@@ -155,6 +184,7 @@ export const useChat = ({ initialMessages = [], onMessagesChange, threadId }: Us
       const message = err instanceof Error ? err.message : "Something went wrong";
       toast.error("AI request failed", { description: message });
     } finally {
+      if (progressTimer !== null) window.clearInterval(progressTimer);
       setIsTyping(false);
       clearStreamTimer();
       abortRef.current = null;
@@ -198,6 +228,7 @@ export const useChat = ({ initialMessages = [], onMessagesChange, threadId }: Us
   return {
     messages,
     isTyping,
+    progressLabel,
     sendMessage,
     stop,
     regenerate,
