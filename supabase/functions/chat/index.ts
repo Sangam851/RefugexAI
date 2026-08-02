@@ -100,6 +100,97 @@ SAFETY:
 
 type ChatMsg = { role: "system" | "user" | "assistant"; content: string };
 
+// Vision models (used only when the request carries an image).
+const GROQ_VISION_MODEL = "llama-3.2-11b-vision-preview";
+const MAX_IMAGE_CHARS = 8_000_000; // ~6MB of base64
+
+function parseDataUrl(dataUrl: string): { mimeType: string; base64: string } | null {
+  const match = /^data:(image\/[a-zA-Z0-9.+-]+);base64,([A-Za-z0-9+/=]+)$/.exec(dataUrl.trim());
+  if (!match) return null;
+  return { mimeType: match[1], base64: match[2] };
+}
+
+async function callGroqVision(
+  messages: ChatMsg[],
+  imageDataUrl: string,
+  apiKey: string,
+): Promise<string> {
+  const history = messages.slice(0, -1);
+  const last = messages[messages.length - 1];
+  const res = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
+    body: JSON.stringify({
+      model: GROQ_VISION_MODEL,
+      messages: [
+        ...history,
+        {
+          role: "user",
+          content: [
+            { type: "text", text: last?.content ?? "What's in this image?" },
+            { type: "image_url", image_url: { url: imageDataUrl } },
+          ],
+        },
+      ],
+      temperature: 0.6,
+      max_tokens: 2048,
+    }),
+  });
+  if (!res.ok) {
+    const t = await res.text();
+    throw new Error(`Groq vision ${res.status}: ${t}`);
+  }
+  const data = await res.json();
+  const content = data.choices?.[0]?.message?.content ?? "";
+  if (!content) throw new Error("Groq vision returned empty content");
+  return content;
+}
+
+async function callGeminiVision(
+  messages: ChatMsg[],
+  imageDataUrl: string,
+  apiKey: string,
+): Promise<string> {
+  const parsed = parseDataUrl(imageDataUrl);
+  if (!parsed) throw new Error("Unsupported image payload");
+  const history = messages.slice(0, -1).map((m) => ({
+    role: m.role === "assistant" ? "model" : "user",
+    parts: [{ text: m.content }],
+  }));
+  const last = messages[messages.length - 1];
+
+  const url =
+    "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=" +
+    encodeURIComponent(apiKey);
+  const res = await fetch(url, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      systemInstruction: { role: "system", parts: [{ text: SYSTEM_PROMPT }] },
+      contents: [
+        ...history,
+        {
+          role: "user",
+          parts: [
+            { text: last?.content ?? "What's in this image?" },
+            { inlineData: { mimeType: parsed.mimeType, data: parsed.base64 } },
+          ],
+        },
+      ],
+      generationConfig: { temperature: 0.6, maxOutputTokens: 4096 },
+    }),
+  });
+  if (!res.ok) {
+    const t = await res.text();
+    throw new Error(`Gemini vision ${res.status}: ${t}`);
+  }
+  const data = await res.json();
+  const content =
+    data.candidates?.[0]?.content?.parts?.map((p: { text?: string }) => p.text ?? "").join("") ?? "";
+  if (!content) throw new Error("Gemini vision returned empty content");
+  return content;
+}
+
 function pickProvider(messages: ChatMsg[]): "groq" | "gemini" {
   const lastUser = [...messages].reverse().find((m) => m.role === "user");
   const text = (lastUser?.content ?? "").toLowerCase();
@@ -221,6 +312,23 @@ Deno.serve(async (req) => {
       );
     }
     const rawMessages = (body as { messages?: unknown } | null)?.messages;
+    const rawImage = (body as { image?: unknown } | null)?.image;
+    let imageDataUrl: string | null = null;
+    if (rawImage !== undefined && rawImage !== null) {
+      if (typeof rawImage !== "string" || !parseDataUrl(rawImage)) {
+        return new Response(
+          JSON.stringify({ error: "image must be a base64 image data URL" }),
+          { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+        );
+      }
+      if (rawImage.length > MAX_IMAGE_CHARS) {
+        return new Response(
+          JSON.stringify({ error: "image is too large" }),
+          { status: 413, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+        );
+      }
+      imageDataUrl = rawImage;
+    }
     if (!Array.isArray(rawMessages)) {
       return new Response(
         JSON.stringify({ error: "messages must be an array" }),
@@ -272,12 +380,47 @@ Deno.serve(async (req) => {
       messages.push({ role: role as "user" | "assistant", content });
     }
 
+    let content = "";
+    let lastError: unknown = null;
+
+    // Image present → route to a vision model instead of the text model.
+    if (imageDataUrl) {
+      const visionOrder: Array<"groq" | "gemini"> = ["groq", "gemini"];
+      for (const provider of visionOrder) {
+        try {
+          if (provider === "groq") {
+            if (!GROQ_API_KEY) throw new Error("GROQ_API_KEY missing");
+            content = await callGroqVision(messages, imageDataUrl, GROQ_API_KEY);
+          } else {
+            if (!GEMINI_API_KEY) throw new Error("GEMINI_API_KEY missing");
+            content = await callGeminiVision(messages, imageDataUrl, GEMINI_API_KEY);
+          }
+          if (content) break;
+        } catch (err) {
+          console.error(`[vision] ${provider} failed:`, err);
+          lastError = err;
+        }
+      }
+
+      if (!content) {
+        return new Response(
+          JSON.stringify({
+            error: "Image analysis failed",
+            details: lastError instanceof Error ? lastError.message : String(lastError),
+          }),
+          { status: 502, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+        );
+      }
+
+      return new Response(
+        JSON.stringify({ content }),
+        { headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      );
+    }
+
     const primary = pickProvider(messages);
     const order: Array<"groq" | "gemini"> =
       primary === "groq" ? ["groq", "gemini"] : ["gemini", "groq"];
-
-    let content = "";
-    let lastError: unknown = null;
 
     for (const provider of order) {
       try {
