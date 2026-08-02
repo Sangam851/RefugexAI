@@ -11,7 +11,8 @@ import {
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { extractTextFromFile, FileExtractionError, SUPPORTED_EXTENSIONS } from "@/lib/fileText";
-import { buildMessageWithFile } from "@/lib/attachment";
+import { buildMessageWithFile, buildMessageWithImage } from "@/lib/attachment";
+import { fileToCompressedDataUrl, ImageError } from "@/lib/image";
 import { useSpeechRecognition } from "@/hooks/useSpeechRecognition";
 
 export type ComposerMode = "chat" | "web" | "research";
@@ -30,14 +31,23 @@ interface Attachment {
   content: string;
 }
 
+interface ImageAttachment {
+  name: string;
+  dataUrl: string;
+}
+
 export const ChatInput = ({ onSend, disabled, onStop, isStreaming }: ChatInputProps) => {
   const [message, setMessage] = useState("");
   const [dragging, setDragging] = useState(false);
   const [mode, setMode] = useState<ComposerMode>("chat");
   const [attachment, setAttachment] = useState<Attachment | null>(null);
   const [extracting, setExtracting] = useState(false);
+  const [image, setImage] = useState<ImageAttachment | null>(null);
+  const [loadingImage, setLoadingImage] = useState(false);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const imageInputRef = useRef<HTMLInputElement>(null);
+  const cameraInputRef = useRef<HTMLInputElement>(null);
   const baseTextRef = useRef("");
 
   const handleTranscript = useCallback((text: string, isFinal: boolean) => {
@@ -68,18 +78,22 @@ export const ChatInput = ({ onSend, disabled, onStop, isStreaming }: ChatInputPr
 
   const handleSend = () => {
     const text = message.trim();
-    if ((!text && !attachment) || disabled || extracting) return;
+    if ((!text && !attachment && !image) || disabled || extracting || loadingImage) return;
     if (listening) stopMic();
+    const fallback = image
+      ? "What's in this image?"
+      : `Please analyze the attached file "${attachment?.name}".`;
     onSend(
-      buildMessageWithFile(
-        text || `Please analyze the attached file "${attachment?.name}".`,
-        attachment ?? undefined
+      buildMessageWithImage(
+        buildMessageWithFile(text || fallback, attachment ?? undefined),
+        image?.dataUrl
       ),
       mode
     );
     setMessage("");
     baseTextRef.current = "";
     setAttachment(null);
+    setImage(null);
     setMode("chat");
   };
 
@@ -102,9 +116,28 @@ export const ChatInput = ({ onSend, disabled, onStop, isStreaming }: ChatInputPr
     toggleMic();
   };
 
+  const handleImageFile = useCallback(async (files: FileList | null) => {
+    const file = files?.[0];
+    if (!file) return;
+    setLoadingImage(true);
+    try {
+      const dataUrl = await fileToCompressedDataUrl(file);
+      setImage({ name: file.name || "photo.jpg", dataUrl });
+      textareaRef.current?.focus();
+    } catch (err) {
+      toast.error(err instanceof ImageError ? err.message : "We couldn't attach that photo.");
+    } finally {
+      setLoadingImage(false);
+    }
+  }, []);
+
   const handleFiles = useCallback(async (files: FileList | null) => {
     const file = files?.[0];
     if (!file) return;
+    if (file.type.startsWith("image/")) {
+      await handleImageFile(files);
+      return;
+    }
     setExtracting(true);
     try {
       const content = await extractTextFromFile(file);
@@ -118,7 +151,7 @@ export const ChatInput = ({ onSend, disabled, onStop, isStreaming }: ChatInputPr
     } finally {
       setExtracting(false);
     }
-  }, []);
+  }, [handleImageFile]);
 
   const handleDrop = (e: React.DragEvent) => {
     e.preventDefault();
@@ -155,6 +188,27 @@ export const ChatInput = ({ onSend, disabled, onStop, isStreaming }: ChatInputPr
           e.target.value = "";
         }}
       />
+      <input
+        ref={imageInputRef}
+        type="file"
+        accept="image/*"
+        className="hidden"
+        onChange={(e) => {
+          void handleImageFile(e.target.files);
+          e.target.value = "";
+        }}
+      />
+      <input
+        ref={cameraInputRef}
+        type="file"
+        accept="image/*"
+        capture="environment"
+        className="hidden"
+        onChange={(e) => {
+          void handleImageFile(e.target.files);
+          e.target.value = "";
+        }}
+      />
       {modeChip && (
         <div className="mx-auto mb-2 flex w-full max-w-3xl">
           <div className="inline-flex items-center gap-2 rounded-full border border-primary/30 bg-primary/10 px-3 py-1 text-xs font-medium text-primary">
@@ -172,12 +226,35 @@ export const ChatInput = ({ onSend, disabled, onStop, isStreaming }: ChatInputPr
           </div>
         </div>
       )}
-      {(attachment || extracting || listening) && (
+      {(attachment || extracting || listening || image || loadingImage) && (
         <div className="mx-auto mb-2 flex w-full max-w-3xl flex-wrap items-center gap-2">
           {extracting && (
             <div className="inline-flex items-center gap-2 rounded-full border border-border bg-card px-3 py-1 text-xs text-muted-foreground">
               <Loader2 className="h-3.5 w-3.5 animate-spin" />
               Reading file…
+            </div>
+          )}
+          {loadingImage && (
+            <div className="inline-flex items-center gap-2 rounded-full border border-border bg-card px-3 py-1 text-xs text-muted-foreground">
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              Preparing photo…
+            </div>
+          )}
+          {image && (
+            <div className="group/img relative">
+              <img
+                src={image.dataUrl}
+                alt={image.name}
+                className="h-16 w-16 rounded-xl border border-border object-cover shadow-soft"
+              />
+              <button
+                type="button"
+                onClick={() => setImage(null)}
+                className="absolute -right-1.5 -top-1.5 rounded-full border border-border bg-card p-0.5 text-muted-foreground shadow-soft hover:text-foreground"
+                aria-label="Remove photo"
+              >
+                <X className="h-3 w-3" />
+              </button>
             </div>
           )}
           {attachment && (
@@ -246,10 +323,10 @@ export const ChatInput = ({ onSend, disabled, onStop, isStreaming }: ChatInputPr
                   <Telescope className="mr-2 h-4 w-4" /> Deep Research
                 </DropdownMenuItem>
                 <DropdownMenuSeparator />
-                <DropdownMenuItem onClick={notImplemented("Image upload")}>
+                <DropdownMenuItem onClick={() => imageInputRef.current?.click()}>
                   <ImageIcon className="mr-2 h-4 w-4" /> Upload image
                 </DropdownMenuItem>
-                <DropdownMenuItem onClick={notImplemented("Camera")}>
+                <DropdownMenuItem onClick={() => cameraInputRef.current?.click()}>
                   <Camera className="mr-2 h-4 w-4" /> Camera
                 </DropdownMenuItem>
                 <DropdownMenuItem onClick={() => fileInputRef.current?.click()}>
@@ -297,7 +374,13 @@ export const ChatInput = ({ onSend, disabled, onStop, isStreaming }: ChatInputPr
             ) : (
               <Button
                 onClick={handleSend}
-                disabled={(!message.trim() && !attachment) || disabled || overLimit || extracting}
+                disabled={
+                  (!message.trim() && !attachment && !image) ||
+                  disabled ||
+                  overLimit ||
+                  extracting ||
+                  loadingImage
+                }
                 size="icon"
                 className={cn(
                   "h-9 w-9 rounded-full gradient-brand text-primary-foreground shadow-soft transition-all",
