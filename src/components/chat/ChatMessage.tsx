@@ -71,7 +71,9 @@ export const ChatMessage = memo(function ChatMessage({
   const [copied, setCopied] = useState(false);
   const [liked, setLiked] = useState<"up" | "down" | null>(null);
   const [editing, setEditing] = useState(false);
-  const parsed = isUser ? parseMessage(content) : { text: content, fileName: undefined };
+  const parsed = isUser
+    ? parseMessage(content)
+    : { text: content, fileName: undefined, imageUrl: undefined };
   const [draft, setDraft] = useState(parsed.text);
 
   const handleCopy = async () => {
@@ -116,15 +118,25 @@ export const ChatMessage = memo(function ChatMessage({
             </div>
           ) : (
             <div className="flex max-w-[85%] flex-col items-end gap-1.5 md:max-w-[70%]">
+              {parsed.imageUrl && (
+                <img
+                  src={parsed.imageUrl}
+                  alt="Attached"
+                  loading="lazy"
+                  className="max-h-72 w-auto max-w-full rounded-2xl border border-border object-cover shadow-soft"
+                />
+              )}
               {parsed.fileName && (
                 <div className="inline-flex max-w-full items-center gap-2 rounded-full border border-border bg-card px-3 py-1 text-xs text-foreground shadow-soft">
                   <FileIcon className="h-3.5 w-3.5 shrink-0 text-primary" />
                   <span className="truncate">{parsed.fileName}</span>
                 </div>
               )}
-              <div className="rounded-2xl rounded-br-md bg-primary px-4 py-2.5 text-primary-foreground shadow-soft">
-                <p className="whitespace-pre-wrap text-sm leading-relaxed">{parsed.text}</p>
-              </div>
+              {parsed.text && (
+                <div className="rounded-2xl rounded-br-md bg-primary px-4 py-2.5 text-primary-foreground shadow-soft">
+                  <p className="whitespace-pre-wrap text-sm leading-relaxed">{parsed.text}</p>
+                </div>
+              )}
             </div>
           )
         ) : (
