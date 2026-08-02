@@ -30,7 +30,7 @@ async function extractPdf(file: File): Promise<string> {
     );
     if (pages.join("\n").length > MAX_EXTRACTED_CHARS) break;
   }
-  await doc.destroy();
+  await (doc as unknown as { destroy?: () => Promise<void> }).destroy?.();
   return pages.filter(Boolean).join("\n\n");
 }
 
