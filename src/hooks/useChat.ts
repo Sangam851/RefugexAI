@@ -3,6 +3,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import type { StoredMessage } from "./useThreads";
 import { useAuth } from "./useAuth";
+import { parseMessage, stripImage } from "@/lib/attachment";
 
 export interface Message {
   id: string;
@@ -62,18 +63,28 @@ export const useChat = ({ initialMessages = [], onMessagesChange, threadId }: Us
     };
 
     const base = historyOverride ?? messages;
+    // The attached photo travels separately; history stays text-only so we
+    // never re-upload base64 blobs from earlier turns.
+    const { imageUrl, text: visibleText } = parseMessage(content);
+    const promptText = stripImage(content);
     const historyForModel = [
       ...base.map((m) => ({
         role: m.isUser ? ("user" as const) : ("assistant" as const),
-        content: m.content,
+        content: m.isUser ? stripImage(m.content) : m.content,
       })),
-      { role: "user" as const, content },
+      { role: "user" as const, content: promptText },
     ];
 
     setMessages((prev) => [...(historyOverride ?? prev), userMessage]);
     setIsTyping(true);
     setProgressLabel(
-      mode === "web" ? "Searching the web" : mode === "research" ? "Researching" : "Thinking"
+      mode === "web"
+        ? "Searching the web"
+        : mode === "research"
+        ? "Researching"
+        : imageUrl
+        ? "Looking at your image"
+        : "Thinking"
     );
     abortRef.current = new AbortController();
 
@@ -112,7 +123,9 @@ export const useChat = ({ initialMessages = [], onMessagesChange, threadId }: Us
         const res = await supabase.functions.invoke("deep-research", { body: { query: content } });
         data = res.data; error = res.error;
       } else {
-        const res = await supabase.functions.invoke("chat", { body: { messages: historyForModel } });
+        const res = await supabase.functions.invoke("chat", {
+          body: { messages: historyForModel, image: imageUrl },
+        });
         data = res.data; error = res.error;
       }
 
@@ -173,7 +186,7 @@ export const useChat = ({ initialMessages = [], onMessagesChange, threadId }: Us
         if (insErr) console.error("persist ai msg failed", insErr);
         // touch thread updated_at + auto-title
         const patch: Record<string, unknown> = {};
-        if (base.length === 0) patch.title = content.slice(0, 60);
+        if (base.length === 0) patch.title = (visibleText || "Image chat").slice(0, 60);
         await supabase
           .from("threads")
           .update({ ...patch, updated_at: new Date().toISOString() })
