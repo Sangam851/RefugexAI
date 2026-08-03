@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "./useAuth";
 import { toast } from "sonner";
+import { titleFromMessage } from "@/lib/attachment";
 
 export interface StoredMessage {
   id: string;
