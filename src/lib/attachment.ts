@@ -3,6 +3,8 @@ export const ATTACH_CLOSE = "\u27E7";
 export const FILE_TEXT_MARKER = "\u27E6filetext\u27E7";
 export const IMAGE_OPEN = "\u27E6image:";
 export const IMAGE_CLOSE = "\u27E7";
+/** Marks OCR text extracted from an attached image (never rendered in the UI). */
+export const OCR_TEXT_MARKER = "\u27E6ocrtext\u27E7";
 
 export interface ParsedMessage {
   fileName?: string;
@@ -29,11 +31,24 @@ export const buildMessageWithFile = (
 export const buildMessageWithImage = (text: string, imageUrl?: string): string =>
   imageUrl ? `${IMAGE_OPEN}${imageUrl}${IMAGE_CLOSE}\n${text}` : text;
 
+/** Appends OCR text (hidden from the bubble, used only for the model prompt). */
+export const appendOcrText = (text: string, ocr?: string): string =>
+  ocr && ocr.trim() ? `${text}\n${OCR_TEXT_MARKER}\n${ocr.trim()}` : text;
+
+/** Reads back the hidden OCR text from a stored message, if present. */
+export const extractOcrText = (content: string): string => {
+  const i = content.indexOf(OCR_TEXT_MARKER);
+  return i === -1 ? "" : content.slice(i + OCR_TEXT_MARKER.length).trim();
+};
+
 /** Splits a stored message back into its chips + the text shown in the bubble. */
 export const parseMessage = (content: string): ParsedMessage => {
   let rest = content;
   let imageUrl: string | undefined;
   let fileName: string | undefined;
+
+  const ocrIdx = rest.indexOf(OCR_TEXT_MARKER);
+  if (ocrIdx !== -1) rest = rest.slice(0, ocrIdx);
 
   if (rest.startsWith(IMAGE_OPEN)) {
     const close = rest.indexOf(IMAGE_CLOSE, IMAGE_OPEN.length);
@@ -54,6 +69,13 @@ export const parseMessage = (content: string): ParsedMessage => {
   }
 
   return { fileName, imageUrl, text: rest.trim() };
+};
+
+/** Human-readable thread title for any message — never leaks base64 or markers. */
+export const titleFromMessage = (content: string): string => {
+  const { text, fileName, imageUrl } = parseMessage(content);
+  const base = text || fileName || (imageUrl ? "Image" : "New chat");
+  return base.slice(0, 60);
 };
 
 /** Message text with the image blob stripped — safe to send as model history. */
