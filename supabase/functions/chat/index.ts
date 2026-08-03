@@ -404,10 +404,7 @@ Deno.serve(async (req) => {
 
       if (!content) {
         return new Response(
-          JSON.stringify({
-            error: "Image analysis failed",
-            details: lastError instanceof Error ? lastError.message : String(lastError),
-          }),
+          JSON.stringify({ error: "Image analysis is temporarily unavailable" }),
           { status: 502, headers: { ...corsHeaders, "Content-Type": "application/json" } }
         );
       }
@@ -439,11 +436,9 @@ Deno.serve(async (req) => {
     }
 
     if (!content) {
+      console.error("[AI router] all providers failed:", lastError);
       return new Response(
-        JSON.stringify({
-          error: "AI service error",
-          details: lastError instanceof Error ? lastError.message : String(lastError),
-        }),
+        JSON.stringify({ error: "AI service is temporarily unavailable" }),
         { status: 502, headers: { ...corsHeaders, "Content-Type": "application/json" } }
       );
     }
@@ -455,7 +450,7 @@ Deno.serve(async (req) => {
   } catch (err) {
     console.error("chat function error:", err);
     return new Response(
-      JSON.stringify({ error: String(err) }),
+      JSON.stringify({ error: "Unexpected server error" }),
       { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }
     );
   }
