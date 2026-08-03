@@ -238,7 +238,7 @@ export const ChatInput = ({ onSend, disabled, onStop, isStreaming }: ChatInputPr
           </div>
         </div>
       )}
-      {(attachment || extracting || listening || image || loadingImage) && (
+      {(attachment || extracting || listening || image || loadingImage || ocrRunning) && (
         <div className="mx-auto mb-2 flex w-full max-w-3xl flex-wrap items-center gap-2">
           {extracting && (
             <div className="inline-flex items-center gap-2 rounded-full border border-border bg-card px-3 py-1 text-xs text-muted-foreground">
@@ -252,6 +252,12 @@ export const ChatInput = ({ onSend, disabled, onStop, isStreaming }: ChatInputPr
               Preparing photo…
             </div>
           )}
+          {ocrRunning && (
+            <div className="inline-flex items-center gap-2 rounded-full border border-border bg-card px-3 py-1 text-xs text-muted-foreground">
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              Reading text in photo…
+            </div>
+          )}
           {image && (
             <div className="group/img relative">
               <img
@@ -261,7 +267,7 @@ export const ChatInput = ({ onSend, disabled, onStop, isStreaming }: ChatInputPr
               />
               <button
                 type="button"
-                onClick={() => setImage(null)}
+                onClick={() => { setImage(null); setOcrText(""); }}
                 className="absolute -right-1.5 -top-1.5 rounded-full border border-border bg-card p-0.5 text-muted-foreground shadow-soft hover:text-foreground"
                 aria-label="Remove photo"
               >
