@@ -1,4 +1,12 @@
 import "https://deno.land/x/xhr@0.1.0/mod.ts";
+import {
+  meshApiKey,
+  meshComplete,
+  meshStream,
+  resolveModel,
+  resolveVisionModel,
+  type MeshMessage,
+} from "../_shared/mesh.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
