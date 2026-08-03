@@ -325,7 +325,8 @@ Deno.serve(async (req) => {
 
     const GROQ_API_KEY = Deno.env.get("GROQ_API_KEY");
     const GEMINI_API_KEY = Deno.env.get("GEMINI_API_KEY");
-    if (!GROQ_API_KEY && !GEMINI_API_KEY) {
+    const MESH_KEY = meshApiKey();
+    if (!MESH_KEY && !GROQ_API_KEY && !GEMINI_API_KEY) {
       return new Response(
         JSON.stringify({ error: "No AI provider API key configured" }),
         { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }
