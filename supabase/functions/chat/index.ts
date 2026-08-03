@@ -420,8 +420,26 @@ Deno.serve(async (req) => {
 
     // Image present → route to a vision model instead of the text model.
     if (imageDataUrl) {
+      // Mesh first, then the legacy vision providers as a safety net.
+      if (MESH_KEY) {
+        try {
+          const visionModel = await resolveVisionModel();
+          if (visionModel) {
+            content = await meshComplete({
+              model: visionModel,
+              messages: visionMessages(messages, imageDataUrl),
+              temperature: 0.6,
+              maxTokens: 4096,
+            });
+          }
+        } catch (err) {
+          console.error("[vision] mesh failed:", err);
+          lastError = err;
+        }
+      }
+
       const visionOrder: Array<"groq" | "gemini"> = ["groq", "gemini"];
-      for (const provider of visionOrder) {
+      for (const provider of content ? [] : visionOrder) {
         try {
           if (provider === "groq") {
             if (!GROQ_API_KEY) throw new Error("GROQ_API_KEY missing");
@@ -450,11 +468,75 @@ Deno.serve(async (req) => {
       );
     }
 
+    // ---------------------------------------------------------------------
+    // Text: Mesh is the primary backend for every conversation.
+    // ---------------------------------------------------------------------
+    if (MESH_KEY) {
+      const model = await resolveModel(requestedModel);
+
+      if (wantsStream) {
+        try {
+          const iterator = meshStream({
+            model,
+            messages: withSystem(messages),
+            temperature: 0.7,
+            maxTokens: 4096,
+          });
+          // Pull the first delta before committing to a 200 so connection-level
+          // failures can still fall back to a non-streaming provider.
+          const first = await iterator.next();
+          const encoder = new TextEncoder();
+          const stream = new ReadableStream({
+            async start(controller) {
+              const send = (obj: unknown) =>
+                controller.enqueue(encoder.encode(`data: ${JSON.stringify(obj)}\n\n`));
+              try {
+                send({ model });
+                if (!first.done && first.value) send({ delta: first.value });
+                if (!first.done) {
+                  for await (const delta of iterator) send({ delta });
+                }
+                controller.enqueue(encoder.encode("data: [DONE]\n\n"));
+              } catch (err) {
+                console.error("[mesh] stream interrupted:", err);
+                send({ error: "The AI stream was interrupted. Please try again." });
+              } finally {
+                controller.close();
+              }
+            },
+          });
+          return new Response(stream, {
+            headers: {
+              ...corsHeaders,
+              "Content-Type": "text/event-stream",
+              "Cache-Control": "no-cache",
+              Connection: "keep-alive",
+            },
+          });
+        } catch (err) {
+          console.error("[mesh] streaming unavailable, falling back:", err);
+          lastError = err;
+        }
+      } else {
+        try {
+          content = await meshComplete({
+            model,
+            messages: withSystem(messages),
+            temperature: 0.7,
+            maxTokens: 4096,
+          });
+        } catch (err) {
+          console.error("[mesh] completion failed, falling back:", err);
+          lastError = err;
+        }
+      }
+    }
+
     const primary = pickProvider(messages);
     const order: Array<"groq" | "gemini"> =
       primary === "groq" ? ["groq", "gemini"] : ["gemini", "groq"];
 
-    for (const provider of order) {
+    for (const provider of content ? [] : order) {
       try {
         if (provider === "groq") {
           if (!GROQ_API_KEY) throw new Error("GROQ_API_KEY missing");
