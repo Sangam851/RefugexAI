@@ -1,4 +1,5 @@
 import "https://deno.land/x/xhr@0.1.0/mod.ts";
+import { meshApiKey, meshComplete, resolveModel, type MeshMessage } from "../_shared/mesh.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -83,9 +84,25 @@ async function callGemini(messages: Array<{ role: string; content: string }>, ke
   return data.candidates?.[0]?.content?.parts?.map((p: { text?: string }) => p.text ?? "").join("") ?? "";
 }
 
-async function callAI(messages: Array<{ role: string; content: string }>) {
+async function callAI(messages: Array<{ role: string; content: string }>, model?: string | null) {
   const groq = Deno.env.get("GROQ_API_KEY");
   const gemini = Deno.env.get("GEMINI_API_KEY");
+
+  // Mesh is the primary backend: retrieved web context is injected into the
+  // messages above and generated through the same Mesh path as normal chat.
+  if (meshApiKey()) {
+    try {
+      return await meshComplete({
+        model: await resolveModel(model ?? null),
+        messages: messages as MeshMessage[],
+        temperature: 0.5,
+        maxTokens: 3072,
+      });
+    } catch (e) {
+      console.error("mesh web-search generation failed, falling back", e);
+    }
+  }
+
   try {
     if (groq) return await callGroq(messages, groq);
     if (gemini) return await callGemini(messages, gemini);
@@ -105,6 +122,7 @@ Deno.serve(async (req) => {
   try {
     const body = await req.json().catch(() => ({}));
     const query = String(body?.query ?? "").slice(0, 2000).trim();
+    const model = typeof body?.model === "string" ? body.model.slice(0, 120) : null;
     const history = Array.isArray(body?.history) ? body.history.slice(-10) : [];
     if (!query) {
       return new Response(JSON.stringify({ error: "query required" }), {
@@ -145,7 +163,7 @@ ${quickAnswer ? `TAVILY QUICK ANSWER: ${quickAnswer}` : ""}`;
       { role: "user", content: query },
     ];
 
-    const answer = await callAI(messages);
+    const answer = await callAI(messages, model);
 
     const sourcesBlock = sources.length
       ? `\n\n---\n**Sources**\n${sources
@@ -160,8 +178,8 @@ ${quickAnswer ? `TAVILY QUICK ANSWER: ${quickAnswer}` : ""}`;
   } catch (err) {
     console.error("web-search error:", err);
     return new Response(
-      JSON.stringify({ error: err instanceof Error ? err.message : String(err) }),
-      { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      JSON.stringify({ error: "Web search is temporarily unavailable. Please try again." }),
+      { status: 502, headers: { ...corsHeaders, "Content-Type": "application/json" } }
     );
   }
 });
