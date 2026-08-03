@@ -227,6 +227,29 @@ function pickProvider(messages: ChatMsg[]): "groq" | "gemini" {
   return "gemini";                     // longer prompts → deeper model
 }
 
+// -----------------------------------------------------------------------------
+// Mesh (primary provider)
+// -----------------------------------------------------------------------------
+function withSystem(messages: ChatMsg[]): MeshMessage[] {
+  return [{ role: "system", content: SYSTEM_PROMPT }, ...messages];
+}
+
+function visionMessages(messages: ChatMsg[], imageDataUrl: string): MeshMessage[] {
+  const history = messages.slice(0, -1);
+  const last = messages[messages.length - 1];
+  return [
+    { role: "system", content: SYSTEM_PROMPT },
+    ...history,
+    {
+      role: "user",
+      content: [
+        { type: "text", text: last?.content ?? "What's in this image?" },
+        { type: "image_url", image_url: { url: imageDataUrl } },
+      ],
+    },
+  ];
+}
+
 async function callGroq(messages: ChatMsg[], apiKey: string): Promise<string> {
   const res = await fetch("https://api.groq.com/openai/v1/chat/completions", {
     method: "POST",
