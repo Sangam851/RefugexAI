@@ -11,8 +11,9 @@ import {
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { extractTextFromFile, FileExtractionError, SUPPORTED_EXTENSIONS } from "@/lib/fileText";
-import { buildMessageWithFile, buildMessageWithImage } from "@/lib/attachment";
+import { appendOcrText, buildMessageWithFile, buildMessageWithImage } from "@/lib/attachment";
 import { fileToCompressedDataUrl, ImageError } from "@/lib/image";
+import { ocrImage } from "@/lib/ocr";
 import { useSpeechRecognition } from "@/hooks/useSpeechRecognition";
 
 export type ComposerMode = "chat" | "web" | "research";
@@ -44,6 +45,8 @@ export const ChatInput = ({ onSend, disabled, onStop, isStreaming }: ChatInputPr
   const [extracting, setExtracting] = useState(false);
   const [image, setImage] = useState<ImageAttachment | null>(null);
   const [loadingImage, setLoadingImage] = useState(false);
+  const [ocrText, setOcrText] = useState("");
+  const [ocrRunning, setOcrRunning] = useState(false);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const imageInputRef = useRef<HTMLInputElement>(null);
@@ -84,9 +87,12 @@ export const ChatInput = ({ onSend, disabled, onStop, isStreaming }: ChatInputPr
       ? "What's in this image?"
       : `Please analyze the attached file "${attachment?.name}".`;
     onSend(
-      buildMessageWithImage(
-        buildMessageWithFile(text || fallback, attachment ?? undefined),
-        image?.dataUrl
+      appendOcrText(
+        buildMessageWithImage(
+          buildMessageWithFile(text || fallback, attachment ?? undefined),
+          image?.dataUrl
+        ),
+        image ? ocrText : ""
       ),
       mode
     );
@@ -94,6 +100,7 @@ export const ChatInput = ({ onSend, disabled, onStop, isStreaming }: ChatInputPr
     baseTextRef.current = "";
     setAttachment(null);
     setImage(null);
+    setOcrText("");
     setMode("chat");
   };
 
@@ -120,10 +127,15 @@ export const ChatInput = ({ onSend, disabled, onStop, isStreaming }: ChatInputPr
     const file = files?.[0];
     if (!file) return;
     setLoadingImage(true);
+    setOcrText("");
     try {
       const dataUrl = await fileToCompressedDataUrl(file);
       setImage({ name: file.name || "photo.jpg", dataUrl });
       textareaRef.current?.focus();
+      setOcrRunning(true);
+      void ocrImage(dataUrl)
+        .then(setOcrText)
+        .finally(() => setOcrRunning(false));
     } catch (err) {
       toast.error(err instanceof ImageError ? err.message : "We couldn't attach that photo.");
     } finally {
@@ -226,7 +238,7 @@ export const ChatInput = ({ onSend, disabled, onStop, isStreaming }: ChatInputPr
           </div>
         </div>
       )}
-      {(attachment || extracting || listening || image || loadingImage) && (
+      {(attachment || extracting || listening || image || loadingImage || ocrRunning) && (
         <div className="mx-auto mb-2 flex w-full max-w-3xl flex-wrap items-center gap-2">
           {extracting && (
             <div className="inline-flex items-center gap-2 rounded-full border border-border bg-card px-3 py-1 text-xs text-muted-foreground">
@@ -240,6 +252,12 @@ export const ChatInput = ({ onSend, disabled, onStop, isStreaming }: ChatInputPr
               Preparing photo…
             </div>
           )}
+          {ocrRunning && (
+            <div className="inline-flex items-center gap-2 rounded-full border border-border bg-card px-3 py-1 text-xs text-muted-foreground">
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              Reading text in photo…
+            </div>
+          )}
           {image && (
             <div className="group/img relative">
               <img
@@ -249,7 +267,7 @@ export const ChatInput = ({ onSend, disabled, onStop, isStreaming }: ChatInputPr
               />
               <button
                 type="button"
-                onClick={() => setImage(null)}
+                onClick={() => { setImage(null); setOcrText(""); }}
                 className="absolute -right-1.5 -top-1.5 rounded-full border border-border bg-card p-0.5 text-muted-foreground shadow-soft hover:text-foreground"
                 aria-label="Remove photo"
               >

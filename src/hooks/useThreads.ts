@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "./useAuth";
 import { toast } from "sonner";
+import { titleFromMessage } from "@/lib/attachment";
 
 export interface StoredMessage {
   id: string;
@@ -140,7 +141,9 @@ export function useThreads() {
       if (!found) return prev;
       const firstUser = messages.find((m) => m.isUser);
       const title =
-        found.title === "New chat" && firstUser ? firstUser.content.slice(0, 60) : found.title;
+        found.title === "New chat" && firstUser
+          ? titleFromMessage(firstUser.content)
+          : found.title;
       return prev.map((t) =>
         t.id === id ? { ...t, messages, title, updatedAt: Date.now() } : t
       );
