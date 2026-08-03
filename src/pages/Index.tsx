@@ -12,6 +12,7 @@ import { BottomNav } from "@/components/layout/BottomNav";
 import { Button } from "@/components/ui/button";
 import { ArrowDown } from "lucide-react";
 import logo from "@/assets/logo.png";
+import { titleFromMessage } from "@/lib/attachment";
 
 const Index = () => {
   const { threadId } = useParams();
@@ -78,7 +79,7 @@ const Index = () => {
   const handleSend = useCallback(
     async (content: string, mode: "chat" | "web" | "research" = "chat") => {
       if (!threadId) {
-        const t = await createThread(content.slice(0, 60));
+        const t = await createThread(titleFromMessage(content));
         if (!t) return;
         navigate(`/c/${t.id}`);
         setTimeout(() => sendMessage(content, undefined, mode), 0);
