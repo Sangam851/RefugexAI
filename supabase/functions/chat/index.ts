@@ -345,6 +345,9 @@ Deno.serve(async (req) => {
     }
     const rawMessages = (body as { messages?: unknown } | null)?.messages;
     const rawImage = (body as { image?: unknown } | null)?.image;
+    const rawModel = (body as { model?: unknown } | null)?.model;
+    const wantsStream = (body as { stream?: unknown } | null)?.stream === true;
+    const requestedModel = typeof rawModel === "string" && rawModel.length <= 120 ? rawModel : null;
     let imageDataUrl: string | null = null;
     if (rawImage !== undefined && rawImage !== null) {
       if (typeof rawImage !== "string" || !parseDataUrl(rawImage)) {
