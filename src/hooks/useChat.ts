@@ -177,19 +177,85 @@ export const useChat = ({ initialMessages = [], onMessagesChange, threadId, mode
     }
 
     try {
+      const aiId = (Date.now() + 1).toString();
+      const aiTs = timestamp();
+
+      // --- Real token streaming (Mesh) for plain text chat -----------------
+      if (mode === "chat" && !imageUrl) {
+        let started = false;
+        let acc = "";
+        try {
+          const ok = await streamChat(
+            { messages: historyForModel, model: model ?? undefined },
+            abortRef.current.signal,
+            (delta) => {
+              acc += delta;
+              if (!started) {
+                started = true;
+                setIsTyping(false);
+                setMessages((prev) => [
+                  ...prev,
+                  { id: aiId, content: "", isUser: false, timestamp: aiTs, streaming: true },
+                ]);
+              }
+              setMessages((prev) =>
+                prev.map((m) => (m.id === aiId ? { ...m, content: acc } : m))
+              );
+            }
+          );
+
+          if (ok && acc) {
+            setMessages((prev) =>
+              prev.map((m) => (m.id === aiId ? { ...m, content: acc, streaming: false } : m))
+            );
+            if (threadId && user) {
+              const { error: insErr } = await supabase.from("messages").insert({
+                thread_id: threadId,
+                user_id: user.id,
+                role: "assistant",
+                content: acc,
+              });
+              if (insErr) console.error("persist ai msg failed", insErr);
+              const patch: Record<string, unknown> = {};
+              if (base.length === 0) patch.title = titleFromMessage(content);
+              await supabase
+                .from("threads")
+                .update({ ...patch, updated_at: new Date().toISOString() })
+                .eq("id", threadId);
+            }
+            return;
+          }
+        } catch (streamErr) {
+          if ((streamErr as Error)?.name === "AbortError") return;
+          console.error("streaming failed, falling back to buffered response", streamErr);
+          if (started) throw streamErr;
+        }
+        // Streaming unavailable → clean up and fall through to the buffered path.
+        if (started) {
+          setMessages((prev) => prev.filter((m) => m.id !== aiId));
+        }
+        setIsTyping(true);
+      }
+
       let data: { content?: string; error?: string } | null = null;
       let error: unknown = null;
       if (mode === "web") {
         const res = await supabase.functions.invoke("web-search", {
-          body: { query: content, history: base.map((m) => ({ role: m.isUser ? "user" : "assistant", content: m.content })) },
+          body: {
+            query: content,
+            model: model ?? undefined,
+            history: base.map((m) => ({ role: m.isUser ? "user" : "assistant", content: m.content })),
+          },
         });
         data = res.data; error = res.error;
       } else if (mode === "research") {
-        const res = await supabase.functions.invoke("deep-research", { body: { query: content } });
+        const res = await supabase.functions.invoke("deep-research", {
+          body: { query: content, model: model ?? undefined },
+        });
         data = res.data; error = res.error;
       } else {
         const res = await supabase.functions.invoke("chat", {
-          body: { messages: historyForModel, image: imageUrl },
+          body: { messages: historyForModel, image: imageUrl, model: model ?? undefined },
         });
         data = res.data; error = res.error;
       }
@@ -198,13 +264,12 @@ export const useChat = ({ initialMessages = [], onMessagesChange, threadId, mode
       if (data?.error) throw new Error(data.error);
 
       const fullContent: string = data?.content ?? "";
-      const aiId = (Date.now() + 1).toString();
-      const aiTs = timestamp();
+      const fallbackId = `${aiId}-b`;
 
       // Push empty streaming message, then reveal progressively (typewriter).
       setMessages((prev) => [
         ...prev,
-        { id: aiId, content: "", isUser: false, timestamp: aiTs, streaming: true },
+        { id: fallbackId, content: "", isUser: false, timestamp: aiTs, streaming: true },
       ]);
       setIsTyping(false); // hide the "Thinking…" bubble; caret takes over
 
@@ -222,7 +287,7 @@ export const useChat = ({ initialMessages = [], onMessagesChange, threadId, mode
           const done = i >= fullContent.length;
           setMessages((prev) =>
             prev.map((m) =>
-              m.id === aiId
+              m.id === fallbackId
                 ? { ...m, content: fullContent.slice(0, i), streaming: !done }
                 : m
             )
@@ -235,7 +300,7 @@ export const useChat = ({ initialMessages = [], onMessagesChange, threadId, mode
       });
 
       const aiResponse: Message = {
-        id: aiId,
+        id: fallbackId,
         content: fullContent,
         isUser: false,
         timestamp: aiTs,
@@ -260,14 +325,14 @@ export const useChat = ({ initialMessages = [], onMessagesChange, threadId, mode
     } catch (err: unknown) {
       if ((err as Error)?.name === "AbortError") return;
       const message = err instanceof Error ? err.message : "Something went wrong";
-      toast.error("AI request failed", { description: message });
+      toast.error("AI service unavailable", { description: message });
     } finally {
       if (progressTimer !== null) window.clearInterval(progressTimer);
       setIsTyping(false);
       clearStreamTimer();
       abortRef.current = null;
     }
-  }, [messages, threadId, user]);
+  }, [messages, threadId, user, model]);
 
   const stop = useCallback(() => {
     abortRef.current?.abort();
