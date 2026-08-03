@@ -19,9 +19,66 @@ interface UseChatArgs {
   initialMessages?: StoredMessage[];
   onMessagesChange?: (messages: StoredMessage[]) => void;
   threadId?: string;
+  model?: string | null;
 }
 
-export const useChat = ({ initialMessages = [], onMessagesChange, threadId }: UseChatArgs = {}) => {
+/** Streams a chat completion from the backend (Mesh) over SSE.
+ *  Returns false when streaming could not be established so the caller can
+ *  fall back to the buffered request path. */
+async function streamChat(
+  body: Record<string, unknown>,
+  signal: AbortSignal,
+  onDelta: (text: string) => void
+): Promise<boolean> {
+  const { data: { session } } = await supabase.auth.getSession();
+  if (!session?.access_token) return false;
+
+  const res = await fetch(
+    `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/chat`,
+    {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${session.access_token}`,
+        apikey: import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY as string,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ ...body, stream: true }),
+      signal,
+    }
+  );
+
+  if (!res.ok || !res.body) return false;
+  if (!res.headers.get("content-type")?.includes("text/event-stream")) return false;
+
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+  let streamError: string | null = null;
+
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+    let nl: number;
+    while ((nl = buffer.indexOf("\n")) !== -1) {
+      const line = buffer.slice(0, nl).trim();
+      buffer = buffer.slice(nl + 1);
+      if (!line.startsWith("data:")) continue;
+      const payload = line.slice(5).trim();
+      if (payload === "[DONE]") return true;
+      try {
+        const json = JSON.parse(payload);
+        if (json.delta) onDelta(json.delta as string);
+        if (json.error) streamError = json.error as string;
+      } catch { /* ignore partial frame */ }
+    }
+  }
+
+  if (streamError) throw new Error(streamError);
+  return true;
+}
+
+export const useChat = ({ initialMessages = [], onMessagesChange, threadId, model }: UseChatArgs = {}) => {
   const { user } = useAuth();
   const [messages, setMessages] = useState<Message[]>(initialMessages);
   const [isTyping, setIsTyping] = useState(false);
