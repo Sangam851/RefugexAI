@@ -19,9 +19,66 @@ interface UseChatArgs {
   initialMessages?: StoredMessage[];
   onMessagesChange?: (messages: StoredMessage[]) => void;
   threadId?: string;
+  model?: string | null;
 }
 
-export const useChat = ({ initialMessages = [], onMessagesChange, threadId }: UseChatArgs = {}) => {
+/** Streams a chat completion from the backend (Mesh) over SSE.
+ *  Returns false when streaming could not be established so the caller can
+ *  fall back to the buffered request path. */
+async function streamChat(
+  body: Record<string, unknown>,
+  signal: AbortSignal,
+  onDelta: (text: string) => void
+): Promise<boolean> {
+  const { data: { session } } = await supabase.auth.getSession();
+  if (!session?.access_token) return false;
+
+  const res = await fetch(
+    `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/chat`,
+    {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${session.access_token}`,
+        apikey: import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY as string,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ ...body, stream: true }),
+      signal,
+    }
+  );
+
+  if (!res.ok || !res.body) return false;
+  if (!res.headers.get("content-type")?.includes("text/event-stream")) return false;
+
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+  let streamError: string | null = null;
+
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+    let nl: number;
+    while ((nl = buffer.indexOf("\n")) !== -1) {
+      const line = buffer.slice(0, nl).trim();
+      buffer = buffer.slice(nl + 1);
+      if (!line.startsWith("data:")) continue;
+      const payload = line.slice(5).trim();
+      if (payload === "[DONE]") return true;
+      try {
+        const json = JSON.parse(payload);
+        if (json.delta) onDelta(json.delta as string);
+        if (json.error) streamError = json.error as string;
+      } catch { /* ignore partial frame */ }
+    }
+  }
+
+  if (streamError) throw new Error(streamError);
+  return true;
+}
+
+export const useChat = ({ initialMessages = [], onMessagesChange, threadId, model }: UseChatArgs = {}) => {
   const { user } = useAuth();
   const [messages, setMessages] = useState<Message[]>(initialMessages);
   const [isTyping, setIsTyping] = useState(false);
@@ -120,19 +177,85 @@ export const useChat = ({ initialMessages = [], onMessagesChange, threadId }: Us
     }
 
     try {
+      const aiId = (Date.now() + 1).toString();
+      const aiTs = timestamp();
+
+      // --- Real token streaming (Mesh) for plain text chat -----------------
+      if (mode === "chat" && !imageUrl) {
+        let started = false;
+        let acc = "";
+        try {
+          const ok = await streamChat(
+            { messages: historyForModel, model: model ?? undefined },
+            abortRef.current.signal,
+            (delta) => {
+              acc += delta;
+              if (!started) {
+                started = true;
+                setIsTyping(false);
+                setMessages((prev) => [
+                  ...prev,
+                  { id: aiId, content: "", isUser: false, timestamp: aiTs, streaming: true },
+                ]);
+              }
+              setMessages((prev) =>
+                prev.map((m) => (m.id === aiId ? { ...m, content: acc } : m))
+              );
+            }
+          );
+
+          if (ok && acc) {
+            setMessages((prev) =>
+              prev.map((m) => (m.id === aiId ? { ...m, content: acc, streaming: false } : m))
+            );
+            if (threadId && user) {
+              const { error: insErr } = await supabase.from("messages").insert({
+                thread_id: threadId,
+                user_id: user.id,
+                role: "assistant",
+                content: acc,
+              });
+              if (insErr) console.error("persist ai msg failed", insErr);
+              const patch: Record<string, unknown> = {};
+              if (base.length === 0) patch.title = titleFromMessage(content);
+              await supabase
+                .from("threads")
+                .update({ ...patch, updated_at: new Date().toISOString() })
+                .eq("id", threadId);
+            }
+            return;
+          }
+        } catch (streamErr) {
+          if ((streamErr as Error)?.name === "AbortError") return;
+          console.error("streaming failed, falling back to buffered response", streamErr);
+          if (started) throw streamErr;
+        }
+        // Streaming unavailable → clean up and fall through to the buffered path.
+        if (started) {
+          setMessages((prev) => prev.filter((m) => m.id !== aiId));
+        }
+        setIsTyping(true);
+      }
+
       let data: { content?: string; error?: string } | null = null;
       let error: unknown = null;
       if (mode === "web") {
         const res = await supabase.functions.invoke("web-search", {
-          body: { query: content, history: base.map((m) => ({ role: m.isUser ? "user" : "assistant", content: m.content })) },
+          body: {
+            query: content,
+            model: model ?? undefined,
+            history: base.map((m) => ({ role: m.isUser ? "user" : "assistant", content: m.content })),
+          },
         });
         data = res.data; error = res.error;
       } else if (mode === "research") {
-        const res = await supabase.functions.invoke("deep-research", { body: { query: content } });
+        const res = await supabase.functions.invoke("deep-research", {
+          body: { query: content, model: model ?? undefined },
+        });
         data = res.data; error = res.error;
       } else {
         const res = await supabase.functions.invoke("chat", {
-          body: { messages: historyForModel, image: imageUrl },
+          body: { messages: historyForModel, image: imageUrl, model: model ?? undefined },
         });
         data = res.data; error = res.error;
       }
@@ -141,13 +264,12 @@ export const useChat = ({ initialMessages = [], onMessagesChange, threadId }: Us
       if (data?.error) throw new Error(data.error);
 
       const fullContent: string = data?.content ?? "";
-      const aiId = (Date.now() + 1).toString();
-      const aiTs = timestamp();
+      const fallbackId = `${aiId}-b`;
 
       // Push empty streaming message, then reveal progressively (typewriter).
       setMessages((prev) => [
         ...prev,
-        { id: aiId, content: "", isUser: false, timestamp: aiTs, streaming: true },
+        { id: fallbackId, content: "", isUser: false, timestamp: aiTs, streaming: true },
       ]);
       setIsTyping(false); // hide the "Thinking…" bubble; caret takes over
 
@@ -165,7 +287,7 @@ export const useChat = ({ initialMessages = [], onMessagesChange, threadId }: Us
           const done = i >= fullContent.length;
           setMessages((prev) =>
             prev.map((m) =>
-              m.id === aiId
+              m.id === fallbackId
                 ? { ...m, content: fullContent.slice(0, i), streaming: !done }
                 : m
             )
@@ -178,7 +300,7 @@ export const useChat = ({ initialMessages = [], onMessagesChange, threadId }: Us
       });
 
       const aiResponse: Message = {
-        id: aiId,
+        id: fallbackId,
         content: fullContent,
         isUser: false,
         timestamp: aiTs,
@@ -203,14 +325,14 @@ export const useChat = ({ initialMessages = [], onMessagesChange, threadId }: Us
     } catch (err: unknown) {
       if ((err as Error)?.name === "AbortError") return;
       const message = err instanceof Error ? err.message : "Something went wrong";
-      toast.error("AI request failed", { description: message });
+      toast.error("AI service unavailable", { description: message });
     } finally {
       if (progressTimer !== null) window.clearInterval(progressTimer);
       setIsTyping(false);
       clearStreamTimer();
       abortRef.current = null;
     }
-  }, [messages, threadId, user]);
+  }, [messages, threadId, user, model]);
 
   const stop = useCallback(() => {
     abortRef.current?.abort();

@@ -13,6 +13,8 @@ import { Button } from "@/components/ui/button";
 import { ArrowDown } from "lucide-react";
 import logo from "@/assets/logo.png";
 import { titleFromMessage } from "@/lib/attachment";
+import { useModels } from "@/hooks/useModels";
+import { ModelSelector } from "@/components/chat/ModelSelector";
 
 const Index = () => {
   const { threadId } = useParams();
@@ -32,9 +34,12 @@ const Index = () => {
     [activeThread?.id, activeThread?.messages?.length]
   );
 
+  const { models, model, active, setModel, loading: modelsLoading, error: modelsError, reload } = useModels();
+
   const { messages, isTyping, progressLabel, sendMessage, stop, regenerate, editLastUser } = useChat({
     initialMessages,
     threadId,
+    model,
   });
 
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -115,10 +120,15 @@ const Index = () => {
               </div>
               <span className="font-serif text-base tracking-tight md:hidden">Sajilox<span className="text-primary">.AI</span></span>
             </div>
-            <div className="ml-auto text-xs text-muted-foreground">
-              <span className="rounded-full border border-border bg-card px-2.5 py-1">
-                Llama 3.3 · 70B
-              </span>
+            <div className="ml-auto">
+              <ModelSelector
+                models={models}
+                active={active}
+                loading={modelsLoading}
+                error={modelsError}
+                onSelect={setModel}
+                onRetry={reload}
+              />
             </div>
           </header>
 
