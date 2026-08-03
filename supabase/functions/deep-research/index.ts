@@ -1,4 +1,5 @@
 import "https://deno.land/x/xhr@0.1.0/mod.ts";
+import { meshApiKey, meshComplete, resolveModel } from "../_shared/mesh.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -79,9 +80,26 @@ async function callGroq(prompt: string, key: string) {
   return data.choices?.[0]?.message?.content ?? "";
 }
 
-async function callAI(prompt: string) {
+async function callAI(prompt: string, model?: string | null) {
   const gemini = Deno.env.get("GEMINI_API_KEY");
   const groq = Deno.env.get("GROQ_API_KEY");
+
+  // Mesh is the primary backend; retrieved research context is injected into
+  // the prompt before generation.
+  if (meshApiKey()) {
+    try {
+      return await meshComplete({
+        model: await resolveModel(model ?? null),
+        messages: [{ role: "user", content: prompt }],
+        temperature: 0.4,
+        maxTokens: 8192,
+        timeoutMs: 150_000,
+      });
+    } catch (e) {
+      console.error("mesh deep-research generation failed, falling back", e);
+    }
+  }
+
   try {
     if (gemini) return await callGemini(prompt, gemini);
     if (groq) return await callGroq(prompt, groq);
@@ -100,6 +118,7 @@ Deno.serve(async (req) => {
   try {
     const body = await req.json().catch(() => ({}));
     const query = String(body?.query ?? "").slice(0, 2000).trim();
+    const model = typeof body?.model === "string" ? body.model.slice(0, 120) : null;
     if (!query) {
       return new Response(JSON.stringify({ error: "query required" }), {
         status: 400,
@@ -150,7 +169,7 @@ ${tavilyAnswer ? `QUICK ANSWER: ${tavilyAnswer}\n` : ""}
 SOURCES:
 ${context || "(no live sources — proceed from general knowledge)"}`;
 
-    let report = await callAI(prompt);
+    let report = await callAI(prompt, model);
 
     // Guarantee a References section with the actual URLs even if the model omitted them.
     if (sources.length && !/##\s*References/i.test(report)) {
@@ -166,8 +185,8 @@ ${context || "(no live sources — proceed from general knowledge)"}`;
   } catch (err) {
     console.error("deep-research error:", err);
     return new Response(
-      JSON.stringify({ error: err instanceof Error ? err.message : String(err) }),
-      { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      JSON.stringify({ error: "Deep research is temporarily unavailable. Please try again." }),
+      { status: 502, headers: { ...corsHeaders, "Content-Type": "application/json" } }
     );
   }
 });
