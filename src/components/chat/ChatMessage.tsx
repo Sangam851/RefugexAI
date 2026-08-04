@@ -117,24 +117,29 @@ export const ChatMessage = memo(function ChatMessage({
               </div>
             </div>
           ) : (
-            <div className="flex max-w-[85%] flex-col items-end gap-1.5 md:max-w-[70%]">
+            // One bubble per message: image, file chip and text live together.
+            <div className="max-w-[85%] overflow-hidden rounded-2xl rounded-br-md bg-primary text-primary-foreground shadow-soft md:max-w-[70%]">
               {parsed.imageUrl && (
                 <img
                   src={parsed.imageUrl}
-                  alt="Attached"
+                  alt={parsed.text || "Attached photo"}
                   loading="lazy"
-                  className="max-h-72 w-auto max-w-full rounded-2xl border border-border object-cover shadow-soft"
+                  className="block max-h-72 w-full bg-muted object-contain"
                 />
               )}
-              {parsed.fileName && (
-                <div className="inline-flex max-w-full items-center gap-2 rounded-full border border-border bg-card px-3 py-1 text-xs text-foreground shadow-soft">
-                  <FileIcon className="h-3.5 w-3.5 shrink-0 text-primary" />
-                  <span className="truncate">{parsed.fileName}</span>
-                </div>
-              )}
-              {parsed.text && (
-                <div className="rounded-2xl rounded-br-md bg-primary px-4 py-2.5 text-primary-foreground shadow-soft">
-                  <p className="whitespace-pre-wrap text-sm leading-relaxed">{parsed.text}</p>
+              {(parsed.fileName || parsed.text) && (
+                <div className="flex flex-col items-end gap-1.5 px-4 py-2.5">
+                  {parsed.fileName && (
+                    <div className="inline-flex max-w-full items-center gap-2 rounded-full bg-primary-foreground/15 px-3 py-1 text-xs">
+                      <FileIcon className="h-3.5 w-3.5 shrink-0" />
+                      <span className="truncate">{parsed.fileName}</span>
+                    </div>
+                  )}
+                  {parsed.text && (
+                    <p className="w-full whitespace-pre-wrap text-left text-sm leading-relaxed">
+                      {parsed.text}
+                    </p>
+                  )}
                 </div>
               )}
             </div>

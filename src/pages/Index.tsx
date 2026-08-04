@@ -87,7 +87,10 @@ const Index = () => {
         const t = await createThread(titleFromMessage(content));
         if (!t) return;
         navigate(`/c/${t.id}`);
-        setTimeout(() => sendMessage(content, undefined, mode), 0);
+        // Pass the brand-new thread id explicitly: the hook's threadId prop is
+        // still undefined in this closure, which previously dropped the first
+        // message of every new chat from the database.
+        setTimeout(() => sendMessage(content, [], mode, t.id), 0);
       } else {
         sendMessage(content, undefined, mode);
       }

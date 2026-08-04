@@ -109,13 +109,57 @@ SAFETY:
 type ChatMsg = { role: "system" | "user" | "assistant"; content: string };
 
 // Vision models (used only when the request carries an image).
-const GROQ_VISION_MODEL = "llama-3.2-11b-vision-preview";
+// Groq rotates/decommissions vision models, so we try the current ones in order.
+const GROQ_VISION_MODELS = [
+  "meta-llama/llama-4-scout-17b-16e-instruct",
+  "meta-llama/llama-4-maverick-17b-128e-instruct",
+  "llama-3.2-11b-vision-preview",
+];
+const LOVABLE_VISION_MODEL = "google/gemini-3.6-flash";
+const LOVABLE_GATEWAY = "https://ai.gateway.lovable.dev/v1/chat/completions";
 const MAX_IMAGE_CHARS = 8_000_000; // ~6MB of base64
 
 function parseDataUrl(dataUrl: string): { mimeType: string; base64: string } | null {
   const match = /^data:(image\/[a-zA-Z0-9.+-]+);base64,([A-Za-z0-9+/=]+)$/.exec(dataUrl.trim());
   if (!match) return null;
   return { mimeType: match[1], base64: match[2] };
+}
+
+/** Lovable AI Gateway — always-available multimodal fallback. */
+async function callLovable(
+  messages: ChatMsg[],
+  apiKey: string,
+  imageDataUrl?: string | null,
+): Promise<string> {
+  const history = messages.slice(0, -1);
+  const last = messages[messages.length - 1];
+  const lastMsg = imageDataUrl
+    ? {
+        role: "user",
+        content: [
+          { type: "text", text: last?.content ?? "What's in this image?" },
+          { type: "image_url", image_url: { url: imageDataUrl } },
+        ],
+      }
+    : { role: last?.role ?? "user", content: last?.content ?? "" };
+
+  const res = await fetch(LOVABLE_GATEWAY, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
+    body: JSON.stringify({
+      model: LOVABLE_VISION_MODEL,
+      messages: [{ role: "system", content: SYSTEM_PROMPT }, ...history, lastMsg],
+      max_tokens: 4096,
+    }),
+  });
+  if (!res.ok) {
+    const t = await res.text();
+    throw new Error(`Lovable AI ${res.status}: ${t}`);
+  }
+  const data = await res.json();
+  const content = data.choices?.[0]?.message?.content ?? "";
+  if (!content) throw new Error("Lovable AI returned empty content");
+  return content;
 }
 
 async function callGroqVision(
@@ -125,33 +169,39 @@ async function callGroqVision(
 ): Promise<string> {
   const history = messages.slice(0, -1);
   const last = messages[messages.length - 1];
-  const res = await fetch("https://api.groq.com/openai/v1/chat/completions", {
-    method: "POST",
-    headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
-    body: JSON.stringify({
-      model: GROQ_VISION_MODEL,
-      messages: [
-        ...history,
-        {
-          role: "user",
-          content: [
-            { type: "text", text: last?.content ?? "What's in this image?" },
-            { type: "image_url", image_url: { url: imageDataUrl } },
-          ],
-        },
-      ],
-      temperature: 0.6,
-      max_tokens: 2048,
-    }),
-  });
-  if (!res.ok) {
+  let lastErr: unknown = null;
+  for (const model of GROQ_VISION_MODELS) {
+    const res = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        model,
+        messages: [
+          ...history,
+          {
+            role: "user",
+            content: [
+              { type: "text", text: last?.content ?? "What's in this image?" },
+              { type: "image_url", image_url: { url: imageDataUrl } },
+            ],
+          },
+        ],
+        temperature: 0.6,
+        max_tokens: 2048,
+      }),
+    });
+    if (res.ok) {
+      const data = await res.json();
+      const content = data.choices?.[0]?.message?.content ?? "";
+      if (content) return content;
+      lastErr = new Error("Groq vision returned empty content");
+      continue;
+    }
     const t = await res.text();
-    throw new Error(`Groq vision ${res.status}: ${t}`);
+    lastErr = new Error(`Groq vision (${model}) ${res.status}: ${t}`);
+    console.error("[vision] groq model failed:", model, res.status);
   }
-  const data = await res.json();
-  const content = data.choices?.[0]?.message?.content ?? "";
-  if (!content) throw new Error("Groq vision returned empty content");
-  return content;
+  throw lastErr ?? new Error("Groq vision unavailable");
 }
 
 async function callGeminiVision(
@@ -325,8 +375,9 @@ Deno.serve(async (req) => {
 
     const GROQ_API_KEY = Deno.env.get("GROQ_API_KEY");
     const GEMINI_API_KEY = Deno.env.get("GEMINI_API_KEY");
+    const LOVABLE_API_KEY = Deno.env.get("LOVABLE_API_KEY");
     const MESH_KEY = meshApiKey();
-    if (!MESH_KEY && !GROQ_API_KEY && !GEMINI_API_KEY) {
+    if (!MESH_KEY && !GROQ_API_KEY && !GEMINI_API_KEY && !LOVABLE_API_KEY) {
       return new Response(
         JSON.stringify({ error: "No AI provider API key configured" }),
         { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }
@@ -438,10 +489,13 @@ Deno.serve(async (req) => {
         }
       }
 
-      const visionOrder: Array<"groq" | "gemini"> = ["groq", "gemini"];
+      const visionOrder: Array<"lovable" | "groq" | "gemini"> = ["lovable", "groq", "gemini"];
       for (const provider of content ? [] : visionOrder) {
         try {
-          if (provider === "groq") {
+          if (provider === "lovable") {
+            if (!LOVABLE_API_KEY) throw new Error("LOVABLE_API_KEY missing");
+            content = await callLovable(messages, LOVABLE_API_KEY, imageDataUrl);
+          } else if (provider === "groq") {
             if (!GROQ_API_KEY) throw new Error("GROQ_API_KEY missing");
             content = await callGroqVision(messages, imageDataUrl, GROQ_API_KEY);
           } else {
@@ -533,14 +587,17 @@ Deno.serve(async (req) => {
     }
 
     const primary = pickProvider(messages);
-    const order: Array<"groq" | "gemini"> =
-      primary === "groq" ? ["groq", "gemini"] : ["gemini", "groq"];
+    const order: Array<"groq" | "gemini" | "lovable"> =
+      primary === "groq" ? ["groq", "lovable", "gemini"] : ["gemini", "lovable", "groq"];
 
     for (const provider of content ? [] : order) {
       try {
         if (provider === "groq") {
           if (!GROQ_API_KEY) throw new Error("GROQ_API_KEY missing");
           content = await callGroq(messages, GROQ_API_KEY);
+        } else if (provider === "lovable") {
+          if (!LOVABLE_API_KEY) throw new Error("LOVABLE_API_KEY missing");
+          content = await callLovable(messages, LOVABLE_API_KEY);
         } else {
           if (!GEMINI_API_KEY) throw new Error("GEMINI_API_KEY missing");
           content = await callGemini(messages, GEMINI_API_KEY);

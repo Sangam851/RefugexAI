@@ -108,7 +108,16 @@ export const useChat = ({ initialMessages = [], onMessagesChange, threadId, mode
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [messages]);
 
-  const sendMessage = useCallback(async (content: string, historyOverride?: Message[], mode: ChatMode = "chat") => {
+  const sendMessage = useCallback(async (
+    content: string,
+    historyOverride?: Message[],
+    mode: ChatMode = "chat",
+    threadIdOverride?: string,
+  ) => {
+    // The thread may have been created moments ago (new chat), in which case the
+    // caller passes its id explicitly — the hook's own threadId prop is still
+    // stale in this closure.
+    const tid = threadIdOverride ?? threadId;
     const timestamp = () =>
       new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 
@@ -141,6 +150,13 @@ export const useChat = ({ initialMessages = [], onMessagesChange, threadId, mode
     ];
 
     setMessages((prev) => [...(historyOverride ?? prev), userMessage]);
+    console.info("[chat] sending", {
+      mode,
+      hasImage: Boolean(imageUrl),
+      imageChars: imageUrl?.length ?? 0,
+      ocrChars: ocrText.length,
+      threadId: tid,
+    });
     setIsTyping(true);
     setProgressLabel(
       mode === "web"
@@ -154,9 +170,9 @@ export const useChat = ({ initialMessages = [], onMessagesChange, threadId, mode
     abortRef.current = new AbortController();
 
     // Persist the user message immediately.
-    if (threadId && user) {
+    if (tid && user) {
       const { error } = await supabase.from("messages").insert({
-        thread_id: threadId,
+        thread_id: tid,
         user_id: user.id,
         role: "user",
         content,
@@ -208,9 +224,9 @@ export const useChat = ({ initialMessages = [], onMessagesChange, threadId, mode
             setMessages((prev) =>
               prev.map((m) => (m.id === aiId ? { ...m, content: acc, streaming: false } : m))
             );
-            if (threadId && user) {
+            if (tid && user) {
               const { error: insErr } = await supabase.from("messages").insert({
-                thread_id: threadId,
+                thread_id: tid,
                 user_id: user.id,
                 role: "assistant",
                 content: acc,
@@ -221,7 +237,7 @@ export const useChat = ({ initialMessages = [], onMessagesChange, threadId, mode
               await supabase
                 .from("threads")
                 .update({ ...patch, updated_at: new Date().toISOString() })
-                .eq("id", threadId);
+                .eq("id", tid);
             }
             return;
           }
@@ -306,9 +322,9 @@ export const useChat = ({ initialMessages = [], onMessagesChange, threadId, mode
         timestamp: aiTs,
       };
 
-      if (threadId && user && aiResponse.content) {
+      if (tid && user && aiResponse.content) {
         const { error: insErr } = await supabase.from("messages").insert({
-          thread_id: threadId,
+          thread_id: tid,
           user_id: user.id,
           role: "assistant",
           content: aiResponse.content,
@@ -320,7 +336,7 @@ export const useChat = ({ initialMessages = [], onMessagesChange, threadId, mode
         await supabase
           .from("threads")
           .update({ ...patch, updated_at: new Date().toISOString() })
-          .eq("id", threadId);
+          .eq("id", tid);
       }
     } catch (err: unknown) {
       if ((err as Error)?.name === "AbortError") return;
