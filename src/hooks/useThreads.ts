@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "./useAuth";
 import { toast } from "sonner";
 import { titleFromMessage } from "@/lib/attachment";
+import { loadThreadCache, saveThreadCache, mergeThreads } from "@/lib/threadCache";
 
 export interface StoredMessage {
   id: string;
@@ -28,14 +29,36 @@ export function useThreads() {
   const { user } = useAuth();
   const [threads, setThreads] = useState<Thread[]>([]);
   const [loading, setLoading] = useState(true);
+  const warnedRef = useRef(false);
+  const hydratedRef = useRef(false);
+
+  // 1) Instant hydration from localStorage so the sidebar survives a refresh.
+  useEffect(() => {
+    const cached = loadThreadCache(user?.id);
+    hydratedRef.current = true;
+    if (cached.length) {
+      setThreads(cached);
+      setLoading(false);
+    }
+  }, [user?.id]);
+
+  // 2) Persist every change immediately.
+  useEffect(() => {
+    if (!hydratedRef.current) return;
+    const ok = saveThreadCache(user?.id, threads);
+    if (!ok && !warnedRef.current) {
+      warnedRef.current = true;
+      toast.warning("Couldn't save chat history locally", {
+        description: "Your browser storage is full or unavailable.",
+      });
+    }
+  }, [threads, user?.id]);
 
   const loadAll = useCallback(async () => {
     if (!user) {
-      setThreads([]);
       setLoading(false);
       return;
     }
-    setLoading(true);
     const { data: threadRows, error: tErr } = await supabase
       .from("threads")
       .select("id, title, pinned, created_at, updated_at")
@@ -66,16 +89,15 @@ export function useThreads() {
         }
       }
     }
-    setThreads(
-      (threadRows ?? []).map((t) => ({
+    const serverThreads: Thread[] = (threadRows ?? []).map((t) => ({
         id: t.id,
         title: t.title,
         pinned: t.pinned,
         messages: msgsByThread[t.id] ?? [],
         updatedAt: new Date(t.updated_at).getTime(),
         createdAt: new Date(t.created_at).getTime(),
-      }))
-    );
+    }));
+    setThreads((prev) => mergeThreads(prev, serverThreads));
     setLoading(false);
   }, [user]);
 
@@ -139,6 +161,12 @@ export function useThreads() {
     setThreads((prev) => {
       const found = prev.find((t) => t.id === id);
       if (!found) return prev;
+      if (
+        found.messages.length === messages.length &&
+        found.messages.every((m, i) => m.content === messages[i]?.content)
+      ) {
+        return prev;
+      }
       const firstUser = messages.find((m) => m.isUser);
       const title =
         found.title === "New chat" && firstUser

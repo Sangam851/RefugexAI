@@ -25,6 +25,7 @@ const Index = () => {
     deleteThread,
     togglePin,
     renameThread,
+    setMessages: setThreadMessages,
   } = useThreads();
 
   const activeThread = threadId ? threads.find((t) => t.id === threadId) : undefined;
@@ -41,6 +42,23 @@ const Index = () => {
     threadId,
     model,
   });
+
+  // Mirror finished conversations back into the thread list so they are
+  // written to local storage right away (survives a refresh).
+  useEffect(() => {
+    if (!threadId || isTyping) return;
+    if (messages.some((m) => m.streaming)) return;
+    if (!messages.length) return;
+    setThreadMessages(
+      threadId,
+      messages.map((m) => ({
+        id: m.id,
+        content: m.content,
+        isUser: m.isUser,
+        timestamp: m.timestamp,
+      }))
+    );
+  }, [messages, isTyping, threadId, setThreadMessages]);
 
   const scrollRef = useRef<HTMLDivElement>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
