@@ -89,7 +89,7 @@ export const ChatMessage = memo(function ChatMessage({
   const [draft, setDraft] = useState(parsed.text);
 
   const handleCopy = async () => {
-    await navigator.clipboard.writeText(content);
+    await navigator.clipboard.writeText(isUser ? content : parsed.text);
     setCopied(true);
     toast.success("Copied to clipboard");
     setTimeout(() => setCopied(false), 1500);
@@ -98,9 +98,9 @@ export const ChatMessage = memo(function ChatMessage({
   const handleShare = async () => {
     try {
       if (navigator.share) {
-        await navigator.share({ text: content, title: "Sajilox.AI" });
+        await navigator.share({ text: isUser ? content : parsed.text, title: "Sajilox.AI" });
       } else {
-        await navigator.clipboard.writeText(content);
+        await navigator.clipboard.writeText(isUser ? content : parsed.text);
         toast.success("Copied — ready to share");
       }
     } catch { /* user cancelled */ }
