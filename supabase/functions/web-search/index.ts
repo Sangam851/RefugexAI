@@ -148,7 +148,14 @@ Deno.serve(async (req) => {
       .map((s, i) => `[${i + 1}] ${s.title}\nURL: ${s.url}\n${s.content}`)
       .join("\n\n");
 
-    const system = `You are Sajilox.AI with live web-search capability. Answer the user's question using the SEARCH RESULTS below when relevant. Cite sources inline as [1], [2] matching the numbered results. Be accurate, concise, and well-structured with markdown. If the results are insufficient, say so and answer from general knowledge. Detect the user's language and reply in the same language.
+    const system = `You are Sajilox.AI with live web-search capability. Answer the user's question using the SEARCH RESULTS below when relevant. Be accurate, concise, and well-structured with markdown. If the results are insufficient, say so and answer from general knowledge. Detect the user's language and reply in the same language.
+
+CITATION RULES:
+- Place inline numbered citations like [1] or [2] immediately after the specific sentence or claim they support, matching the numbered SEARCH RESULTS.
+- Do NOT add a "Sources", "References" or link list section at the end — the app renders sources separately.
+
+After the answer, output a final line exactly in this format with 3 short related follow-up questions:
+FOLLOWUPS: question one | question two | question three
 
 SEARCH RESULTS:
 ${context || "(no live results available — answer from general knowledge and note this)"}
@@ -163,16 +170,23 @@ ${quickAnswer ? `TAVILY QUICK ANSWER: ${quickAnswer}` : ""}`;
       { role: "user", content: query },
     ];
 
-    const answer = await callAI(messages, model);
+    const raw = await callAI(messages, model);
 
-    const sourcesBlock = sources.length
-      ? `\n\n---\n**Sources**\n${sources
-          .map((s, i) => `${i + 1}. [${s.title || s.url}](${s.url})`)
-          .join("\n")}`
-      : "";
+    // Split off the trailing FOLLOWUPS line so it never renders in the answer.
+    let answer = raw;
+    let followups: string[] = [];
+    const fu = raw.match(/^\s*FOLLOWUPS:\s*(.+)$/im);
+    if (fu) {
+      answer = raw.replace(fu[0], "").trim();
+      followups = fu[1]
+        .split("|")
+        .map((q) => q.replace(/^[-*\d.\s]+/, "").trim())
+        .filter(Boolean)
+        .slice(0, 4);
+    }
 
     return new Response(
-      JSON.stringify({ content: `${answer}${sourcesBlock}`, sources }),
+      JSON.stringify({ content: answer, sources, followups }),
       { headers: { ...corsHeaders, "Content-Type": "application/json" } }
     );
   } catch (err) {

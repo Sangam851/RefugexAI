@@ -5,6 +5,46 @@ export const IMAGE_OPEN = "\u27E6image:";
 export const IMAGE_CLOSE = "\u27E7";
 /** Marks OCR text extracted from an attached image (never rendered in the UI). */
 export const OCR_TEXT_MARKER = "\u27E6ocrtext\u27E7";
+/** Marks JSON metadata (web-search sources + follow-ups) appended to an
+ *  assistant message. Never rendered as text. */
+export const SEARCH_META_MARKER = "\u27E6searchmeta\u27E7";
+
+export interface SearchSource {
+  title?: string;
+  url: string;
+}
+
+export interface SearchMeta {
+  sources: SearchSource[];
+  followups: string[];
+}
+
+/** Appends search metadata to an assistant answer for persistence. */
+export const appendSearchMeta = (content: string, meta?: SearchMeta | null): string => {
+  if (!meta || (!meta.sources?.length && !meta.followups?.length)) return content;
+  return `${content}\n${SEARCH_META_MARKER}${JSON.stringify(meta)}`;
+};
+
+/** Splits an assistant message into its visible answer and search metadata. */
+export const parseSearchMeta = (
+  content: string
+): { text: string; meta: SearchMeta | null } => {
+  const i = content.indexOf(SEARCH_META_MARKER);
+  if (i === -1) return { text: content, meta: null };
+  const text = content.slice(0, i).trimEnd();
+  try {
+    const parsed = JSON.parse(content.slice(i + SEARCH_META_MARKER.length)) as SearchMeta;
+    return {
+      text,
+      meta: {
+        sources: Array.isArray(parsed?.sources) ? parsed.sources.filter((s) => s?.url) : [],
+        followups: Array.isArray(parsed?.followups) ? parsed.followups : [],
+      },
+    };
+  } catch {
+    return { text, meta: null };
+  }
+};
 
 export interface ParsedMessage {
   fileName?: string;

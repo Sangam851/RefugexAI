@@ -151,6 +151,7 @@ const Index = () => {
                       isStreaming={message.streaming}
                       onRegenerate={regenerate}
                       onEdit={editLastUser}
+                      onFollowUp={(q) => handleSend(q, "web")}
                     />
                   ))}
                   {isTyping && <ThinkingIndicator label={progressLabel} />}
