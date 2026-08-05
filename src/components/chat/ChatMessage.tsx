@@ -8,7 +8,8 @@ import { useTheme } from "@/components/theme-provider";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
-import { parseMessage } from "@/lib/attachment";
+import { parseMessage, parseSearchMeta } from "@/lib/attachment";
+import { FollowUps, SearchSources } from "./SearchSources";
 
 interface ChatMessageProps {
   content: string;
@@ -18,6 +19,7 @@ interface ChatMessageProps {
   isLast?: boolean;
   onRegenerate?: () => void;
   onEdit?: (newContent: string) => void;
+  onFollowUp?: (question: string) => void;
 }
 
 function CodeBlock({ inline, className, children, isDark }: any) {
@@ -65,15 +67,25 @@ export const ChatMessage = memo(function ChatMessage({
   isLast,
   onRegenerate,
   onEdit,
+  onFollowUp,
 }: ChatMessageProps) {
   const { resolvedTheme } = useTheme();
   const isDark = resolvedTheme === "dark";
   const [copied, setCopied] = useState(false);
   const [liked, setLiked] = useState<"up" | "down" | null>(null);
   const [editing, setEditing] = useState(false);
+  const assistant = isUser ? null : parseSearchMeta(content);
   const parsed = isUser
     ? parseMessage(content)
-    : { text: content, fileName: undefined, imageUrl: undefined };
+    : { text: assistant!.text, fileName: undefined, imageUrl: undefined };
+  const sources = assistant?.meta?.sources ?? [];
+  // Turn inline [n] markers into clickable links to the matching source.
+  const answerText = sources.length
+    ? parsed.text.replace(/\[(\d{1,2})\]/g, (m, n) => {
+        const src = sources[Number(n) - 1];
+        return src ? `[${n}](${src.url})` : m;
+      })
+    : parsed.text;
   const [draft, setDraft] = useState(parsed.text);
 
   const handleCopy = async () => {
@@ -146,17 +158,26 @@ export const ChatMessage = memo(function ChatMessage({
           )
         ) : (
           <div className="w-full max-w-full">
+            {sources.length > 0 && <SearchSources sources={sources} />}
             <div className="prose-chat w-full">
               <ReactMarkdown
                 remarkPlugins={[remarkGfm]}
                 components={{
                   code: (props) => <CodeBlock {...props} isDark={isDark} />,
+                  a: ({ href, children, ...rest }) => (
+                    <a href={href} target="_blank" rel="noopener noreferrer" {...rest}>
+                      {children}
+                    </a>
+                  ),
                 }}
               >
-                {content || (isStreaming ? "" : " ")}
+                {answerText || (isStreaming ? "" : " ")}
               </ReactMarkdown>
               {isStreaming && <span className="stream-caret" />}
             </div>
+            {!isStreaming && (
+              <FollowUps questions={assistant?.meta?.followups ?? []} onSelect={onFollowUp} />
+            )}
           </div>
         )}
 
