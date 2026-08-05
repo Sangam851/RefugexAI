@@ -3,7 +3,14 @@ import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import type { StoredMessage } from "./useThreads";
 import { useAuth } from "./useAuth";
-import { extractOcrText, parseMessage, stripImage, titleFromMessage } from "@/lib/attachment";
+import {
+  appendSearchMeta,
+  extractOcrText,
+  parseMessage,
+  stripImage,
+  titleFromMessage,
+  type SearchMeta,
+} from "@/lib/attachment";
 
 export interface Message {
   id: string;
@@ -253,7 +260,14 @@ export const useChat = ({ initialMessages = [], onMessagesChange, threadId, mode
         setIsTyping(true);
       }
 
-      let data: { content?: string; error?: string } | null = null;
+      let data:
+        | {
+            content?: string;
+            error?: string;
+            sources?: Array<{ title?: string; url: string }>;
+            followups?: string[];
+          }
+        | null = null;
       let error: unknown = null;
       if (mode === "web") {
         const res = await supabase.functions.invoke("web-search", {
@@ -281,6 +295,13 @@ export const useChat = ({ initialMessages = [], onMessagesChange, threadId, mode
 
       const fullContent: string = data?.content ?? "";
       const fallbackId = `${aiId}-b`;
+      const searchMeta: SearchMeta | null =
+        (mode === "web" || mode === "research") && (data?.sources?.length || data?.followups?.length)
+          ? {
+              sources: (data?.sources ?? []).filter((s) => s?.url).map((s) => ({ title: s.title, url: s.url })),
+              followups: data?.followups ?? [],
+            }
+          : null;
 
       // Push empty streaming message, then reveal progressively (typewriter).
       setMessages((prev) => [
@@ -315,9 +336,15 @@ export const useChat = ({ initialMessages = [], onMessagesChange, threadId, mode
         }, interval);
       });
 
+      const storedContent = appendSearchMeta(fullContent, searchMeta);
+      if (searchMeta) {
+        setMessages((prev) =>
+          prev.map((m) => (m.id === fallbackId ? { ...m, content: storedContent, streaming: false } : m))
+        );
+      }
       const aiResponse: Message = {
         id: fallbackId,
-        content: fullContent,
+        content: storedContent,
         isUser: false,
         timestamp: aiTs,
       };
