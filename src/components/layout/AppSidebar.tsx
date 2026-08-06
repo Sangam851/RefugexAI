@@ -545,7 +545,7 @@ function ThreadRow({
               <div className="flex min-w-0 flex-col items-start">
                 <span className="w-full truncate">{thread.title}</span>
                 {!collapsed && (
-                  <span className="text-[10px] text-muted-foreground">{relativeTime(thread.updatedAt)}</span>
+                  <span className="w-full text-left text-[10px] text-muted-foreground">{relativeTime(thread.updatedAt)}</span>
                 )}
               </div>
             ) : (
@@ -556,7 +556,7 @@ function ThreadRow({
               >
                 <span className="w-full truncate">{thread.title}</span>
                 {!collapsed && (
-                  <span className="text-[10px] text-muted-foreground">{relativeTime(thread.updatedAt)}</span>
+                  <span className="w-full text-left text-[10px] text-muted-foreground">{relativeTime(thread.updatedAt)}</span>
                 )}
               </NavLink>
             )}
