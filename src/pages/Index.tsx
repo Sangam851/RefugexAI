@@ -94,10 +94,11 @@ const Index = () => {
     if (atBottom) scrollToBottom("smooth");
   }, [messages, isTyping, atBottom, scrollToBottom]);
 
-  const handleNewChat = useCallback(async () => {
-    const t = await createThread();
-    if (t) navigate(`/c/${t.id}`);
-  }, [createThread, navigate]);
+  // A new chat is only a blank canvas — the sidebar entry is created when the
+  // first message is actually sent (see handleSend).
+  const handleNewChat = useCallback(() => {
+    navigate("/");
+  }, [navigate]);
 
   const handleSend = useCallback(
     async (content: string, mode: "chat" | "web" | "research" = "chat") => {
