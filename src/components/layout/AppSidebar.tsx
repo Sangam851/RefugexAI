@@ -513,14 +513,14 @@ function ThreadRow({
         onTouchMove={isMobile ? onTouchMove : undefined}
         onTouchEnd={isMobile ? onTouchEnd : undefined}
       >
-        {isMobile && (
-          <div className="absolute right-1 top-1/2 z-0 flex -translate-y-1/2 items-center gap-1">{actions}</div>
+        {isMobile && revealed && (
+          <div className="absolute right-1 top-1/2 z-20 flex -translate-y-1/2 items-center gap-1">{actions}</div>
         )}
 
         <div
           className={cn(
-            "relative z-10 flex w-full items-center bg-sidebar transition-transform duration-200",
-            isMobile && revealed && "-translate-x-[116px]"
+            "relative z-10 flex w-full items-center bg-sidebar transition-all duration-200",
+            isMobile && revealed && "pr-[120px]"
           )}
         >
           {selectMode && !collapsed && (
