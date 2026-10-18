@@ -14,6 +14,69 @@ export type Database = {
   }
   public: {
     Tables: {
+      camera_feeds: {
+        Row: {
+          camera_id: string
+          created_at: string
+          id: string
+          latitude: number | null
+          longitude: number | null
+          name: string
+          protocol: string
+          url: string
+          user_id: string
+        }
+        Insert: {
+          camera_id: string
+          created_at?: string
+          id?: string
+          latitude?: number | null
+          longitude?: number | null
+          name: string
+          protocol?: string
+          url?: string
+          user_id: string
+        }
+        Update: {
+          camera_id?: string
+          created_at?: string
+          id?: string
+          latitude?: number | null
+          longitude?: number | null
+          name?: string
+          protocol?: string
+          url?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      command_settings: {
+        Row: {
+          shortcuts: Json
+          sound_enabled: boolean
+          system_context: string
+          updated_at: string
+          user_id: string
+          websocket_url: string
+        }
+        Insert: {
+          shortcuts?: Json
+          sound_enabled?: boolean
+          system_context?: string
+          updated_at?: string
+          user_id: string
+          websocket_url?: string
+        }
+        Update: {
+          shortcuts?: Json
+          sound_enabled?: boolean
+          system_context?: string
+          updated_at?: string
+          user_id?: string
+          websocket_url?: string
+        }
+        Relationships: []
+      }
       favorites: {
         Row: {
           created_at: string
@@ -100,6 +163,45 @@ export type Database = {
         }
         Relationships: []
       }
+      system_logs: {
+        Row: {
+          camera_id: string
+          confidence: number
+          created_at: string
+          event_type: string
+          frame_url: string | null
+          id: string
+          session_id: string
+          severity: string
+          timestamp: string
+          user_id: string
+        }
+        Insert: {
+          camera_id: string
+          confidence: number
+          created_at?: string
+          event_type: string
+          frame_url?: string | null
+          id?: string
+          session_id: string
+          severity: string
+          timestamp: string
+          user_id: string
+        }
+        Update: {
+          camera_id?: string
+          confidence?: number
+          created_at?: string
+          event_type?: string
+          frame_url?: string | null
+          id?: string
+          session_id?: string
+          severity?: string
+          timestamp?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       threads: {
         Row: {
           created_at: string
@@ -126,6 +228,41 @@ export type Database = {
           user_id?: string
         }
         Relationships: []
+      }
+      user_conversations: {
+        Row: {
+          id: string
+          messages: Json
+          thread_id: string
+          title: string
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          id?: string
+          messages?: Json
+          thread_id: string
+          title: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          id?: string
+          messages?: Json
+          thread_id?: string
+          title?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "user_conversations_thread_id_fkey"
+            columns: ["thread_id"]
+            isOneToOne: false
+            referencedRelation: "threads"
+            referencedColumns: ["id"]
+          },
+        ]
       }
     }
     Views: {
