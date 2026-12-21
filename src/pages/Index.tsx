@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
 import { AppSidebar } from "@/components/layout/AppSidebar";
 import { WelcomeHero } from "@/components/chat/WelcomeHero";
@@ -15,10 +15,13 @@ import logo from "@/assets/logo.png";
 import { titleFromMessage } from "@/lib/attachment";
 import { useModels } from "@/hooks/useModels";
 import { ModelSelector } from "@/components/chat/ModelSelector";
+import { CommandWorkspace } from "@/components/command/CommandWorkspace";
 
 const Index = () => {
   const { threadId } = useParams();
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const commandMode = searchParams.get("mode") === "command";
   const {
     threads,
     createThread,
@@ -105,7 +108,7 @@ const Index = () => {
       if (!threadId) {
         const t = await createThread(titleFromMessage(content));
         if (!t) return;
-        navigate(`/c/${t.id}`);
+        navigate(`/c/${t.id}${commandMode ? '?mode=command' : ''}`);
         // Pass the brand-new thread id explicitly: the hook's threadId prop is
         // still undefined in this closure, which previously dropped the first
         // message of every new chat from the database.
@@ -114,7 +117,7 @@ const Index = () => {
         sendMessage(content, undefined, mode);
       }
     },
-    [threadId, createThread, navigate, sendMessage]
+    [threadId, createThread, navigate, sendMessage, commandMode]
   );
 
   const hasMessages = messages.length > 0;
@@ -134,7 +137,7 @@ const Index = () => {
         <div className="relative flex h-dvh min-h-0 flex-1 flex-col pb-16 md:pb-0">
           <div className="pointer-events-none absolute inset-0 gradient-surface" />
 
-          <header className="relative z-10 flex h-14 items-center gap-2 border-b border-border/60 bg-background/70 px-3 backdrop-blur-md md:px-4">
+          <header className={`relative z-10 flex min-h-14 flex-wrap items-center gap-2 border-b border-border/60 bg-background/70 px-3 py-2 backdrop-blur-md md:px-4 ${commandMode ? 'command-scope' : ''}`}>
             <SidebarTrigger />
             <div className="flex items-center gap-2">
               <div className="flex h-7 w-7 items-center justify-center overflow-hidden rounded-lg bg-card ring-1 ring-border md:hidden">
@@ -142,7 +145,12 @@ const Index = () => {
               </div>
               <span className="font-serif text-base tracking-tight md:hidden">Sajilox<span className="text-primary">.AI</span></span>
             </div>
-            <div className="ml-auto">
+            <div className="ml-auto flex items-center gap-3">
+              <div role="group" aria-label="Chat mode" className="mode-toggle">
+                <button aria-pressed={!commandMode} onClick={() => setSearchParams(prev => { const next = new URLSearchParams(prev); next.delete('mode'); return next; })}>Standard Chat</button>
+                <button aria-pressed={commandMode} onClick={() => setSearchParams(prev => { const next = new URLSearchParams(prev); next.set('mode','command'); return next; })}>Command Mode</button>
+              </div>
+              {!commandMode &&
               <ModelSelector
                 models={models}
                 active={active}
@@ -150,11 +158,11 @@ const Index = () => {
                 error={modelsError}
                 onSelect={setModel}
                 onRetry={reload}
-              />
+              />}
             </div>
           </header>
 
-          <main className="relative z-10 flex min-h-0 flex-1 flex-col overflow-hidden">
+          {commandMode ? <CommandWorkspace messages={messages} isTyping={isTyping} onSend={handleSend} onStop={stop} /> : <main className="relative z-10 flex min-h-0 flex-1 flex-col overflow-hidden">
             <div ref={scrollRef} className="chat-scroll relative min-h-0 flex-1 overflow-y-auto overflow-x-hidden scrollbar-thin">
               {!hasMessages ? (
                 <WelcomeHero onSelect={handleSend} />
@@ -202,7 +210,7 @@ const Index = () => {
                 onStop={stop}
               />
             </div>
-          </main>
+          </main>}
         </div>
         <BottomNav />
       </div>

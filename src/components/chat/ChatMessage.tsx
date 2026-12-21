@@ -10,6 +10,8 @@ import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 import { parseMessage, parseSearchMeta } from "@/lib/attachment";
 import { FollowUps, SearchSources } from "./SearchSources";
+import { LiveCodePreview, TelemetryOutput } from "./StructuredOutput";
+import { parseTelemetry } from "@/lib/command";
 
 interface ChatMessageProps {
   content: string;
@@ -55,6 +57,7 @@ function CodeBlock({ inline, className, children, isDark }: any) {
       >
         {codeString}
       </SyntaxHighlighter>
+      <LiveCodePreview code={codeString} language={match?.[1] ?? 'text'} />
     </div>
   );
 }
@@ -86,6 +89,7 @@ export const ChatMessage = memo(function ChatMessage({
         return src ? `[${n}](${src.url})` : m;
       })
     : parsed.text;
+  const telemetry = !isUser && !isStreaming ? parseTelemetry(answerText) : null;
   const [draft, setDraft] = useState(parsed.text);
 
   const handleCopy = async () => {
@@ -160,6 +164,7 @@ export const ChatMessage = memo(function ChatMessage({
           <div className="w-full max-w-full">
             {sources.length > 0 && <SearchSources sources={sources} />}
             <div className="prose-chat w-full">
+              {telemetry ? <TelemetryOutput data={telemetry} /> :
               <ReactMarkdown
                 remarkPlugins={[remarkGfm]}
                 components={{
@@ -172,7 +177,7 @@ export const ChatMessage = memo(function ChatMessage({
                 }}
               >
                 {answerText || (isStreaming ? "" : " ")}
-              </ReactMarkdown>
+              </ReactMarkdown>}
               {isStreaming && <span className="stream-caret" />}
             </div>
             {!isStreaming && (

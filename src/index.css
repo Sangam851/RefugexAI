@@ -278,3 +278,53 @@
    browser never yanks the viewport when text mutates above the fold. */
 .chat-scroll { overflow-anchor: none; scroll-behavior: smooth; overscroll-behavior: contain; }
 .chat-scroll * { overflow-anchor: none; }
+
+/* Command Mode tokens are intentionally scoped: Standard Chat stays unchanged. */
+.command-scope {
+  --background: 222 28% 6%; --foreground: 210 22% 91%;
+  --card: 222 26% 9%; --card-foreground: 210 22% 91%;
+  --popover: 222 26% 10%; --popover-foreground: 210 22% 91%;
+  --primary: 174 62% 57%; --primary-foreground: 222 28% 6%;
+  --muted: 222 22% 13%; --muted-foreground: 215 13% 57%;
+  --secondary: 222 22% 15%; --secondary-foreground: 210 22% 91%;
+  --accent: 222 22% 17%; --accent-foreground: 210 22% 91%;
+  --border: 220 20% 19%; --input: 220 20% 23%; --ring: 174 62% 57%;
+  --command-info: 204 80% 65%;
+  background: hsl(var(--background)); color: hsl(var(--foreground));
+}
+.mode-toggle { display:flex; align-items:center; border:1px solid hsl(var(--border)); padding:3px; gap:2px; border-radius:8px; background:hsl(var(--muted)/.5); }
+.mode-toggle button { padding:5px 10px; border-radius:5px; font-size:11px; white-space:nowrap; color:hsl(var(--muted-foreground)); transition:all .2s; }
+.mode-toggle button[aria-pressed=true] { background:hsl(var(--secondary)); color:hsl(var(--foreground)); box-shadow:0 1px 4px hsl(var(--background)/.4); }
+.command-scope .mode-toggle button[aria-pressed=true] { color:hsl(var(--primary)); background:hsl(var(--primary)/.09); }
+.command-content { display:grid; grid-template-columns:minmax(0,1fr) 264px; background-image:radial-gradient(ellipse at 10% 0,hsl(var(--primary)/.03),transparent 70%); }
+.command-primary { border-right:1px solid hsl(var(--border)); }
+.command-events { background:hsl(var(--card)/.5); }
+.command-status { display:inline-flex; align-items:center; gap:6px; border:1px solid hsl(var(--border)); border-radius:20px; padding:5px 9px; font-size:9px; color:hsl(var(--muted-foreground)); }
+.command-status.online { color:hsl(var(--primary)); border-color:hsl(var(--primary)/.25); background:hsl(var(--primary)/.06); }
+.command-status.online svg { animation:pulseSoft 2s infinite; }
+.command-count { padding:2px 6px; border:1px solid hsl(var(--border)); border-radius:4px; }
+.camera-tile { position:relative; aspect-ratio:16/11; min-height:140px; overflow:hidden; border:1px solid hsl(var(--border)); background:hsl(var(--card)/.65); border-radius:7px; box-shadow:inset 0 0 35px hsl(var(--primary)/.02); }
+.camera-grid { background-image:linear-gradient(hsl(var(--border)/.14) 1px,transparent 1px),linear-gradient(90deg,hsl(var(--border)/.14) 1px,transparent 1px); background-size:28px 28px; }
+.command-camera-id { display:inline-flex; align-items:center; justify-content:center; width:23px; height:22px; border:1px solid hsl(var(--border)); background:hsl(var(--background)/.7); border-radius:4px; font-family:var(--font-mono); font-size:9px; color:hsl(var(--primary)); }
+.command-crosshair { position:relative; display:flex; align-items:center; justify-content:center; width:64px; height:54px; border:1px solid hsl(var(--border)/.5); border-radius:8px; color:hsl(var(--muted-foreground)/.45); }
+.command-crosshair::before,.command-crosshair::after { content:''; position:absolute; width:12px; height:12px; border-color:hsl(var(--primary)/.35); }
+.command-crosshair::before { top:-1px;left:-1px;border-top:1px solid;border-left:1px solid; }
+.command-crosshair::after { bottom:-1px;right:-1px;border-bottom:1px solid;border-right:1px solid; }
+.command-tag { display:inline-flex; padding:3px 6px; border-radius:3px; font-family:var(--font-mono); font-size:9px; }
+.command-tag.info { color:hsl(var(--command-info,204 80% 65%)); background:hsl(var(--command-info,204 80% 65%)/.1); }
+.command-tag.warning { color:hsl(var(--warning)); background:hsl(var(--warning)/.12); }
+.command-tag.critical { color:hsl(var(--danger)); background:hsl(var(--danger)/.12); }
+.camera-alert-warning { --alert-color:var(--warning); animation:cameraAlert .7s ease-in-out 7; }
+.camera-alert-critical { --alert-color:var(--danger); animation:cameraAlert .45s ease-in-out 11; }
+@keyframes cameraAlert { 0%,100%{border-color:hsl(var(--alert-color)/.4)} 50%{border-color:hsl(var(--alert-color));box-shadow:inset 0 0 30px hsl(var(--alert-color)/.14),0 0 12px hsl(var(--alert-color)/.2)} }
+.command-map { background:hsl(var(--card)/.35); }
+.map-lines { position:absolute;inset:0;background-image:linear-gradient(hsl(var(--border)/.3) 1px,transparent 1px),linear-gradient(90deg,hsl(var(--border)/.3) 1px,transparent 1px);background-size:30px 30px;transition:transform .3s; }
+.map-lines svg path { stroke:hsl(var(--primary)/.08); stroke-width:15; fill:none; }
+.map-zoom-2 { transform:scale(1.4); } .map-zoom-3 { transform:scale(1.8); }
+.command-prompt { background:hsl(var(--card)/.85);backdrop-filter:blur(16px);box-shadow:0 -8px 25px hsl(var(--primary)/.025); }
+.command-input [data-slot=input-group] { border-color:hsl(var(--primary)/.2);background:hsl(var(--background));border-radius:8px; }
+.command-input [data-slot=input-group-addon] { padding-top:0;padding-bottom:8px; }
+.command-signal { width:110px;height:20px;background:repeating-linear-gradient(90deg,hsl(var(--border)) 0 2px,transparent 2px 6px);mask-image:linear-gradient(90deg,transparent,black,transparent); }
+@media(max-width:1100px) { .command-content{grid-template-columns:minmax(0,1fr) 220px;} .camera-tile{aspect-ratio:4/3;} }
+@media(max-width:767px) { .command-content{display:block;} .command-primary{border-right:0;} .command-events{border-top:1px solid hsl(var(--border));} .camera-tile{min-height:150px;aspect-ratio:4/5;} .command-status{font-size:8px;} }
+@media(prefers-reduced-motion:reduce) { .command-scope *{animation:none!important;transition:none!important;} .camera-alert-warning,.camera-alert-critical{border-color:hsl(var(--alert-color));} }
