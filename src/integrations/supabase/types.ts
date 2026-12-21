@@ -10,7 +10,7 @@ export type Database = {
   // Allows to automatically instantiate createClient with right options
   // instead of createClient<Database, { PostgrestVersion: 'XX' }>(URL, KEY)
   __InternalSupabase: {
-    PostgrestVersion: "14.5"
+    PostgrestVersion: "17.1"
   }
   public: {
     Tables: {
@@ -26,6 +26,7 @@ export type Database = {
           url: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           camera_id: string
           created_at?: string
@@ -52,15 +53,16 @@ export type Database = {
       }
       command_settings: {
         Row: {
-          shortcuts: Json
+          shortcuts: NonNullable<Json>
           sound_enabled: boolean
           system_context: string
           updated_at: string
           user_id: string
           websocket_url: string
         }
+        ComputedFields: never
         Insert: {
-          shortcuts?: Json
+          shortcuts?: NonNullable<Json>
           sound_enabled?: boolean
           system_context?: string
           updated_at?: string
@@ -68,7 +70,7 @@ export type Database = {
           websocket_url?: string
         }
         Update: {
-          shortcuts?: Json
+          shortcuts?: NonNullable<Json>
           sound_enabled?: boolean
           system_context?: string
           updated_at?: string
@@ -84,6 +86,7 @@ export type Database = {
           tool_key: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -107,6 +110,7 @@ export type Database = {
           thread_id: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           content: string
           created_at?: string
@@ -143,6 +147,7 @@ export type Database = {
           theme: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           avatar_url?: string | null
           created_at?: string
@@ -176,6 +181,7 @@ export type Database = {
           timestamp: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           camera_id: string
           confidence: number
@@ -211,6 +217,7 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -232,15 +239,16 @@ export type Database = {
       user_conversations: {
         Row: {
           id: string
-          messages: Json
+          messages: NonNullable<Json>
           thread_id: string
           title: string
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           id?: string
-          messages?: Json
+          messages?: NonNullable<Json>
           thread_id: string
           title: string
           updated_at?: string
@@ -248,7 +256,7 @@ export type Database = {
         }
         Update: {
           id?: string
-          messages?: Json
+          messages?: NonNullable<Json>
           thread_id?: string
           title?: string
           updated_at?: string
