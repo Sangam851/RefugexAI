@@ -16,7 +16,7 @@ export function useWebSocket(url: string, enabled: boolean, onEvent: (event: Com
       socket.onopen = () => { attempt = 0; setError(''); setStatus('online'); };
       socket.onmessage = (message) => {
         if (typeof message.data !== 'string' || message.data.length > 100000) { setError('Unsupported event payload.'); return; }
-        try { const result = eventSchema.safeParse(JSON.parse(message.data)); if (!result.success) { setError('An invalid event was ignored.'); return; } handler.current({ ...result.data, id: crypto.randomUUID() }); }
+        try { const result = eventSchema.safeParse(JSON.parse(message.data)); if (!result.success) { setError('An invalid event was ignored.'); return; } handler.current({ ...result.data, timestamp: result.data.timestamp!, camera_id: result.data.camera_id!, event_type: result.data.event_type!, confidence: result.data.confidence!, id: crypto.randomUUID() }); }
         catch { setError('An invalid event was ignored.'); }
       };
       socket.onerror = () => setError('Connection failed. Check the server URL and access permissions.');

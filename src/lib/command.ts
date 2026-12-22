@@ -6,7 +6,7 @@ export const eventSchema = z.object({
   confidence: z.number().min(0).max(1), frame_url: z.string().url().optional().nullable(),
   severity: severitySchema.optional(),
 }).transform(v => ({ ...v, severity: v.severity ?? (/critical/i.test(v.event_type) ? 'Critical' : /warning/i.test(v.event_type) ? 'Warning' : 'Info') }));
-export type CommandEvent = z.infer<typeof eventSchema> & { id: string };
+export type CommandEvent = Required<Pick<z.infer<typeof eventSchema>, 'timestamp' | 'camera_id' | 'event_type' | 'confidence' | 'severity'>> & { id: string; frame_url?: string | null };
 export const telemetrySchema = z.object({ type: z.literal('telemetry'), cpu: z.number().min(0).max(100), gpu: z.number().min(0).max(100), network_mbps: z.number().nonnegative(), logs: z.object({ info: z.number().nonnegative(), warning: z.number().nonnegative(), critical: z.number().nonnegative() }) });
 export function parseTelemetry(content: string) { try { return telemetrySchema.safeParse(JSON.parse(content.replace(/^```(?:json|telemetry)?\s*|\s*```$/g, ''))).data ?? null; } catch { return null; } }
 export const shortcutsSchema = z.array(z.object({ name: z.string().min(1).max(80), prompt: z.string().min(1).max(4000) })).max(30);

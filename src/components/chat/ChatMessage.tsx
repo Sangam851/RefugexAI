@@ -1,4 +1,4 @@
-import { useState, memo } from "react";
+import { useState, memo, type ReactNode } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { Prism as SyntaxHighlighter } from "react-syntax-highlighter";
@@ -24,7 +24,7 @@ interface ChatMessageProps {
   onFollowUp?: (question: string) => void;
 }
 
-function CodeBlock({ inline, className, children, isDark }: any) {
+function CodeBlock({ inline, className, children, isDark, streaming }: { inline?: boolean; className?: string; children?: ReactNode; isDark: boolean; streaming?: boolean }) {
   const [copied, setCopied] = useState(false);
   const match = /language-(\w+)/.exec(className || "");
   const codeString = String(children).replace(/\n$/, "");
@@ -57,7 +57,7 @@ function CodeBlock({ inline, className, children, isDark }: any) {
       >
         {codeString}
       </SyntaxHighlighter>
-      <LiveCodePreview code={codeString} language={match?.[1] ?? 'text'} />
+      {!streaming && <LiveCodePreview code={codeString} language={match?.[1] ?? 'text'} />}
     </div>
   );
 }
@@ -81,6 +81,7 @@ export const ChatMessage = memo(function ChatMessage({
   const parsed = isUser
     ? parseMessage(content)
     : { text: assistant!.text, fileName: undefined, imageUrl: undefined };
+  if (isUser) parsed.text = parsed.text.split('\n\n[Command workspace context')[0];
   const sources = assistant?.meta?.sources ?? [];
   // Turn inline [n] markers into clickable links to the matching source.
   const answerText = sources.length
@@ -168,7 +169,7 @@ export const ChatMessage = memo(function ChatMessage({
               <ReactMarkdown
                 remarkPlugins={[remarkGfm]}
                 components={{
-                  code: (props) => <CodeBlock {...props} isDark={isDark} />,
+                  code: (props) => <CodeBlock {...props} isDark={isDark} streaming={isStreaming} />,
                   a: ({ href, children, ...rest }) => (
                     <a href={href} target="_blank" rel="noopener noreferrer" {...rest}>
                       {children}

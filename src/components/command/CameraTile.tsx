@@ -31,7 +31,7 @@ export function CameraTile({ id, feed, alert, onConfigure }: { id: string; feed?
       })().catch(() => { if (!abort.signal.aborted) setState('WHEP stream unavailable'); });
     } else setState('RTSP gateway required');
     return () => { abort.abort(); hls?.destroy(); peer?.close(); el.srcObject = null; el.removeAttribute('src'); el.load(); if (resource) void fetch(resource,{method:'DELETE'}).catch(() => {}); };
-  }, [feed?.url, feed?.protocol]);
+  }, [feed]);
   const canPlay = safeMediaUrl(feed?.url) && feed?.protocol !== 'rtsp';
   return <section key={alert?.id ?? id} className={`camera-tile ${alert ? `camera-alert-${alert.severity.toLowerCase()}` : ''}`} aria-label={`Camera ${id}`}>
     <div className="absolute inset-0 camera-grid" />

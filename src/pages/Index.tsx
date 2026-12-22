@@ -106,7 +106,7 @@ const Index = () => {
   const handleSend = useCallback(
     async (content: string, mode: "chat" | "web" | "research" = "chat") => {
       if (!threadId) {
-        const t = await createThread(titleFromMessage(content));
+        const t = await createThread(titleFromMessage(content.split('\n\n[Command workspace context')[0]));
         if (!t) return;
         navigate(`/c/${t.id}${commandMode ? '?mode=command' : ''}`);
         // Pass the brand-new thread id explicitly: the hook's threadId prop is
@@ -162,7 +162,7 @@ const Index = () => {
             </div>
           </header>
 
-          {commandMode ? <CommandWorkspace messages={messages} isTyping={isTyping} onSend={handleSend} onStop={stop} /> : <main className="relative z-10 flex min-h-0 flex-1 flex-col overflow-hidden">
+          {commandMode ? <CommandWorkspace messages={messages} isTyping={isTyping || messages.some(m => m.streaming)} onSend={handleSend} onStop={stop} /> : <main className="relative z-10 flex min-h-0 flex-1 flex-col overflow-hidden">
             <div ref={scrollRef} className="chat-scroll relative min-h-0 flex-1 overflow-y-auto overflow-x-hidden scrollbar-thin">
               {!hasMessages ? (
                 <WelcomeHero onSelect={handleSend} />

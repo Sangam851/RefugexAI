@@ -1,0 +1,1 @@
+CREATE INDEX user_conversations_thread_id_idx ON public.user_conversations(thread_id); CREATE INDEX user_conversations_user_updated_idx ON public.user_conversations(user_id,updated_at DESC,id);

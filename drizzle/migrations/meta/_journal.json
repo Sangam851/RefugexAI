@@ -8,6 +8,13 @@
       "when": 1792303193189,
       "tag": "0000_command_workspace",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1797923285711,
+      "tag": "0001_command_lookup_indexes",
+      "breakpoints": true
     }
   ]
 }

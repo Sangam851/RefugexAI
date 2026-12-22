@@ -105,8 +105,11 @@ export const useChat = ({ initialMessages = [], onMessagesChange, threadId, mode
   // deep-linked /c/:id often has an empty initialMessages, then the real
   // history streams in shortly after).
   const seedKey = `${threadId ?? "none"}|${initialMessages.length}`;
+  const seededThreadRef = useRef(threadId);
   useEffect(() => {
-    setMessages(initialMessages);
+    const switched = seededThreadRef.current !== threadId;
+    seededThreadRef.current = threadId;
+    setMessages(prev => switched || prev.length === 0 ? initialMessages : prev);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [seedKey]);
 
@@ -174,7 +177,8 @@ export const useChat = ({ initialMessages = [], onMessagesChange, threadId, mode
         ? "Looking at your image"
         : "Thinking"
     );
-    abortRef.current = new AbortController();
+    const requestController = new AbortController();
+    abortRef.current = requestController;
 
     // Persist the user message immediately.
     if (tid && user) {
@@ -210,7 +214,7 @@ export const useChat = ({ initialMessages = [], onMessagesChange, threadId, mode
         try {
           const ok = await streamChat(
             { messages: historyForModel, model: model ?? undefined },
-            abortRef.current.signal,
+            requestController.signal,
             (delta) => {
               acc += delta;
               if (!started) {
@@ -371,9 +375,11 @@ export const useChat = ({ initialMessages = [], onMessagesChange, threadId, mode
       toast.error("AI service unavailable", { description: message });
     } finally {
       if (progressTimer !== null) window.clearInterval(progressTimer);
-      setIsTyping(false);
-      clearStreamTimer();
-      abortRef.current = null;
+      if (abortRef.current === requestController) {
+        setIsTyping(false);
+        clearStreamTimer();
+        abortRef.current = null;
+      }
     }
   }, [messages, threadId, user, model]);
 

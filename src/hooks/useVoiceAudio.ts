@@ -4,6 +4,7 @@ export function useVoiceAudio(listening: boolean) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
     if (!listening) return;
+    if (!navigator.mediaDevices?.getUserMedia) { toast.warning('Microphone waveform is unavailable in this browser.'); return; }
     let closed = false; let stream: MediaStream | undefined; let audio: AudioContext | undefined; let frame = 0;
     navigator.mediaDevices.getUserMedia({ audio: true }).then(async media => {
       if (closed) { media.getTracks().forEach(t => t.stop()); return; }
