@@ -114,7 +114,7 @@ export const parseMessage = (content: string): ParsedMessage => {
 /** Human-readable thread title for any message — never leaks base64 or markers. */
 export const titleFromMessage = (content: string): string => {
   const { text, fileName, imageUrl } = parseMessage(content);
-  const base = text || fileName || (imageUrl ? "Image" : "New chat");
+  const base = text.split('\n\n[Command workspace context')[0] || fileName || (imageUrl ? "Image" : "New chat");
   return base.slice(0, 60);
 };
 
