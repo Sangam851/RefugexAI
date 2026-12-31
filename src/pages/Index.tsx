@@ -16,12 +16,14 @@ import { titleFromMessage } from "@/lib/attachment";
 import { useModels } from "@/hooks/useModels";
 import { ModelSelector } from "@/components/chat/ModelSelector";
 import { CommandWorkspace } from "@/components/command/CommandWorkspace";
+import { PhoneControlWorkspace } from "@/components/phone/PhoneControlWorkspace";
 
 const Index = () => {
   const { threadId } = useParams();
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const commandMode = searchParams.get("mode") === "command";
+  const phoneMode = searchParams.get("mode") === "phone";
   const {
     threads,
     createThread,
@@ -134,7 +136,7 @@ const Index = () => {
           onTogglePin={togglePin}
         />
 
-        <div className="relative flex h-dvh min-h-0 flex-1 flex-col pb-16 md:pb-0">
+        <div className="relative flex h-dvh min-h-0 min-w-0 flex-1 flex-col pb-16 md:pb-0">
           <div className="pointer-events-none absolute inset-0 gradient-surface" />
 
           <header className={`relative z-10 flex min-h-14 flex-wrap items-center gap-2 border-b border-border/60 bg-background/70 px-3 py-2 backdrop-blur-md md:px-4 ${commandMode ? 'command-scope' : ''}`}>
@@ -145,12 +147,13 @@ const Index = () => {
               </div>
               <span className="font-serif text-base tracking-tight md:hidden">Sajilox<span className="text-primary">.AI</span></span>
             </div>
-            <div className="ml-auto flex items-center gap-3">
+            <div className={`ml-auto flex items-center gap-3 ${phoneMode ? 'max-w-full' : ''}`}>
               <div role="group" aria-label="Chat mode" className="mode-toggle">
-                <button aria-pressed={!commandMode} onClick={() => setSearchParams(prev => { const next = new URLSearchParams(prev); next.delete('mode'); return next; })}>Standard Chat</button>
+                <button aria-pressed={!commandMode && !phoneMode} onClick={() => setSearchParams(prev => { const next = new URLSearchParams(prev); next.delete('mode'); return next; })}>Standard Chat</button>
                 <button aria-pressed={commandMode} onClick={() => setSearchParams(prev => { const next = new URLSearchParams(prev); next.set('mode','command'); return next; })}>Command Mode</button>
+                <button aria-pressed={phoneMode} onClick={() => setSearchParams(prev => { const next = new URLSearchParams(prev); next.set('mode','phone'); return next; })}>Phone Control</button>
               </div>
-              {!commandMode &&
+              {!commandMode && !phoneMode &&
               <ModelSelector
                 models={models}
                 active={active}
@@ -162,7 +165,7 @@ const Index = () => {
             </div>
           </header>
 
-          {commandMode ? <CommandWorkspace messages={messages} isTyping={isTyping || messages.some(m => m.streaming)} onSend={handleSend} onStop={stop} /> : <main className="relative z-10 flex min-h-0 flex-1 flex-col overflow-hidden">
+          {phoneMode ? <PhoneControlWorkspace /> : commandMode ? <CommandWorkspace messages={messages} isTyping={isTyping || messages.some(m => m.streaming)} onSend={handleSend} onStop={stop} /> : <main className="relative z-10 flex min-h-0 flex-1 flex-col overflow-hidden">
             <div ref={scrollRef} className="chat-scroll relative min-h-0 flex-1 overflow-y-auto overflow-x-hidden scrollbar-thin">
               {!hasMessages ? (
                 <WelcomeHero onSelect={handleSend} />
