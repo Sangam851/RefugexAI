@@ -147,7 +147,7 @@ const Index = () => {
               </div>
               <span className="font-serif text-base tracking-tight md:hidden">Sajilox<span className="text-primary">.AI</span></span>
             </div>
-            <div className={`ml-auto flex items-center gap-3 ${phoneMode ? 'max-w-full' : ''}`}>
+            <div className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-3">
               <div role="group" aria-label="Chat mode" className="mode-toggle">
                 <button aria-pressed={!commandMode && !phoneMode} onClick={() => setSearchParams(prev => { const next = new URLSearchParams(prev); next.delete('mode'); return next; })}>Standard Chat</button>
                 <button aria-pressed={commandMode} onClick={() => setSearchParams(prev => { const next = new URLSearchParams(prev); next.set('mode','command'); return next; })}>Command Mode</button>

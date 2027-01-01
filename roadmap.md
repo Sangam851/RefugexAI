@@ -7,8 +7,8 @@
 - [ ] Verify actual live streams and real microphone transcription — needs user devices and server URLs.
 
 # Phone Control Phase 1 verification
-- [ ] Add ?mode=phone with truthful disconnected state and disabled controls; check desktop/mobile and mode switching.
-- [ ] Inspect and fix Android source/build configuration; deliver a revised standalone ZIP with CI and instructions.
-- [ ] Run available web tests and source checks; clearly distinguish them from unrun Android compilation/device tests.
+- [x] Add ?mode=phone with truthful disconnected state and disabled controls; check desktop/mobile and mode switching.
+- [x] Inspect and fix Android source/build configuration; deliver a revised standalone ZIP with CI and instructions.
+- [x] Run available web tests and source checks; clearly distinguish them from unrun Android compilation/device tests.
 - [ ] Android CI build and real-device tests — waits for the owner to run the workflow and install the APK.
 - [ ] Phase 2 — waits for the owner to reply OK.
